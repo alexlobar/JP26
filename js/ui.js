@@ -27,7 +27,7 @@ JT.ui = (function () {
 
   function iconBtn(icon, label, data, o) {
     o = o || {};
-    return '<button type="button" class="iconbtn' + (o.active ? ' is-active' : '') + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"' + dataAttrs(data) + '>' + U.icon(icon, o.size || 22) + '</button>';
+    return '<button type="button" class="iconbtn' + (o.active ? ' is-active' : '') + '" data-ic="' + icon + '" aria-label="' + esc(label) + '" title="' + esc(label) + '"' + dataAttrs(data) + '>' + U.icon(icon, o.size || 22) + '</button>';
   }
 
   function card(content, o) {

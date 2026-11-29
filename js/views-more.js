@@ -1273,7 +1273,7 @@
     'Viaje': ['calendar', 'blue', 'Nombre, fechas, moneda y presupuesto'],
     'Viajeros': ['users', 'violet', 'Quién viaja y quién eres tú'],
     'Apariencia y unidades': ['eye', 'pink', 'Tema, tamaño de letra y distancias'],
-    'Modo viaje': ['nav', 'red', 'Cuándo se activa y simular un día'],
+    'Modo viaje': ['nav', 'red', 'Personalizar Inicio y simular un día'],
     'Cambio de moneda': ['swap', 'green', 'Redondeo del yen y tipo del BCE'],
     'Tus tipos': ['list', 'orange', 'Tus tipos propios de sitio, comida, gasto, actividad y reserva'],
     'Datos': ['download', 'amber', 'Copia de seguridad, importar y borrar'],
@@ -1289,7 +1289,7 @@
       case 'Modo viaje': {
         const lay = C.travelLayout ? C.travelLayout() : [];
         const hv = st.homeViews || 'both';
-        return (hv === 'overview' ? 'Inicio: sólo Resumen' : hv === 'travel' ? 'Inicio: sólo Modo viaje' : 'Inicio: los dos · ' + ({ auto: 'automático', on: 'abre en Modo viaje', off: 'abre en Resumen' }[st.travelMode] || '')) + (lay.length ? ' · ' + lay.filter((b) => b.on).length + ' de ' + lay.length + ' bloques' : '') + (st.simulatedDate ? ' · simulando ' + st.simulatedDate : '');
+        return (hv === 'overview' ? 'Inicio: sólo Resumen' : hv === 'travel' ? 'Inicio: sólo Modo viaje' : 'Inicio: los dos · ' + ({ auto: 'automático', on: 'abre en Modo viaje', off: 'abre en Resumen' }[st.travelMode] || '')) + (lay.length ? ' · ' + lay.filter((b) => b.on).length + ' de ' + lay.length + ' bloques en Modo viaje' : '') + (st.simulatedDate ? ' · simulando ' + st.simulatedDate : '');
       }
       case 'Cambio de moneda': {
         const yen = rates ? U.convert(1, t.mainCurrency === 'JPY' ? 'EUR' : t.mainCurrency, 'JPY', rates) : null;
@@ -1372,22 +1372,11 @@
       '<small class="muted">Textos más oscuros y gruesos y bordes más marcados, para leer al sol.</small>' +
       seg('setUnits', st.units, [['km', 'Kilómetros'], ['mi', 'Millas']]), { cls: 'stack' }));
 
-    const hv = st.homeViews || 'both';
-    html += fold('Modo viaje', UI.card('<span class="field__label">En Inicio</span>' +
-      seg('setHomeViews', hv, [['both', 'Los dos'], ['overview', 'Sólo Resumen'], ['travel', 'Sólo Modo viaje']]) +
-      '<small class="muted">' + (hv === 'both' ? 'Inicio tiene el selector «Resumen | Modo viaje» arriba.' : hv === 'overview' ? 'Inicio muestra siempre el Resumen, sin selector.' : 'Inicio muestra siempre el Modo viaje, sin selector.') + '</small>' +
-      (hv === 'both' ? '<span class="field__label">Cuál sale al abrir</span>' + seg('setTravel', st.travelMode, [['auto', 'Automático'], ['on', 'Modo viaje'], ['off', 'Resumen']]) +
-        '<small class="muted">Automático: Modo viaje durante las fechas del viaje y Resumen antes y después.</small>' : '') +
+    html += fold('Modo viaje', UI.card(UI.btn('Personalizar Inicio', { icon: 'settings', variant: 'secondary', block: true, data: { act: 'go', to: 'inicio' } }) +
+      '<small class="muted">Resumen o Modo viaje, qué bloques se ven, en qué orden y desde qué hora salen los de la noche.</small>' +
       '<form id="fSim" class="stack"><span class="field__label">Simular fecha y hora (para probar)</span><div class="row row--top">' + UI.field('Fecha', UI.input('simulatedDate', st.simulatedDate || '', { type: 'date' })) + UI.field('Hora', UI.input('simulatedTime', st.simulatedTime || '', { type: 'time' }), { optional: true }) + '</div>' +
       '<div class="row row--wrap">' + UI.btn('Aplicar', { type: 'submit', size: 'sm', variant: 'secondary' }) + UI.btn('Simular un día con plan a las 11:45', { size: 'sm', variant: 'secondary', data: { act: 'simulate' } }) + (st.simulatedDate ? UI.btn('Usar fecha real', { size: 'sm', variant: 'danger', data: { act: 'clearSim' } }) : '') + '</div></form>' +
-      (st.simulatedDate ? UI.banner('warn', 'clock', 'Simulando ' + st.simulatedDate + (st.simulatedTime ? ' ' + st.simulatedTime : ''), 'Afecta a «hoy», al Modo viaje y a «abierto ahora».') : '') +
-      // Qué bloques se ven en el Modo viaje y en qué orden.
-      '<hr><span class="field__label">Qué se ve en el Modo viaje</span><small class="muted">Marca lo que quieres ver y ordénalo con las flechas. Los avisos (check-out, simulación) salen siempre arriba.</small>' +
-      '<div class="tblocks">' + C.travelLayout().map((b, i, arr) => '<div class="tblock' + (b.on ? '' : ' is-off') + '">' +
-        '<button type="button" class="tblock__toggle" data-act="tbToggle" data-id="' + b.id + '" aria-pressed="' + b.on + '"><span class="check__box">' + U.icon('check', 14) + '</span><span>' + esc(b.label) + '</span></button>' +
-        UI.iconBtn('up', 'Subir ' + b.label, { act: 'tbMove', id: b.id, dir: '-1' }, { size: 18 }).replace('<button', '<button' + (i === 0 ? ' disabled' : '')) +
-        UI.iconBtn('down', 'Bajar ' + b.label, { act: 'tbMove', id: b.id, dir: '1' }, { size: 18 }).replace('<button', '<button' + (i === arr.length - 1 ? ' disabled' : '')) + '</div>').join('') + '</div>' +
-      UI.btn('Restablecer el orden', { size: 'sm', variant: 'ghost', icon: 'refresh', data: { act: 'tbReset' } }), { cls: 'stack' }));
+      (st.simulatedDate ? UI.banner('warn', 'clock', 'Simulando ' + st.simulatedDate + (st.simulatedTime ? ' ' + st.simulatedTime : ''), 'Afecta a «hoy», al Modo viaje y a «abierto ahora».') : ''), { cls: 'stack' }));
 
     // Sólo lo que se usa: el redondeo del yen. Recordatorios y APIs se quitaron en la v1.6.0 (no se usaban).
     const manualSet = Object.keys(st.manualRates || {}).length > 0;
@@ -1554,23 +1543,30 @@
   A.setTextSize = (el) => S.setSettings({ textSize: el.dataset.value });
   A.setContrast = (el) => S.setSettings({ contrast: el.dataset.value });
 
-  /* Bloques del Modo viaje: mostrar/ocultar y ordenar (se guarda en settings.travelBlocks). */
-  function saveTravelLayout(list) {
-    S.setSettings({ travelBlocks: { order: list.map((b) => b.id), off: list.filter((b) => !b.on).map((b) => b.id) } });
+  /* Bloques de Inicio (Modo viaje o Resumen): mostrar/ocultar y ordenar (settings.travelBlocks / overviewBlocks). */
+  const layoutFor = (w) => (w === 'overview' ? C.overviewLayout() : C.travelLayout());
+  const layoutKey = (w) => (w === 'overview' ? 'overviewBlocks' : 'travelBlocks');
+  function saveLayout(w, list) {
+    S.setSettings({ [layoutKey(w)]: { order: list.map((b) => b.id), off: list.filter((b) => !b.on).map((b) => b.id) } });
   }
   A.tbToggle = function (el) {
-    const list = C.travelLayout(), b = list.find((x) => x.id === el.dataset.id);
+    const w = el.dataset.which, list = layoutFor(w), b = list.find((x) => x.id === el.dataset.id);
     if (!b) return;
     b.on = !b.on;
-    saveTravelLayout(list);
+    saveLayout(w, list);
   };
   A.tbMove = function (el) {
-    const list = C.travelLayout(), i = list.findIndex((x) => x.id === el.dataset.id), j = i + Number(el.dataset.dir);
-    if (i < 0 || j < 0 || j >= list.length) return;
+    const w = el.dataset.which, list = layoutFor(w), i = list.findIndex((x) => x.id === el.dataset.id), j = i + Number(el.dataset.dir);
+    if (i < 0 || j < 0 || j >= list.length || list[i].fixed || list[j].fixed) return;
     const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
-    saveTravelLayout(list);
+    saveLayout(w, list);
   };
-  A.tbReset = () => { S.setSettings({ travelBlocks: undefined }); UI.toast('Modo viaje como al principio'); };
+  A.tbReset = async function (el) {
+    const w = el.dataset.which;
+    if (!(await UI.confirm('¿Restablecer ' + (w === 'overview' ? 'el Resumen' : 'el Modo viaje') + '?', 'Vuelven todos los bloques en el orden de serie y las horas de serie.', { ok: 'Restablecer', danger: false }))) return;
+    S.setSettings({ [layoutKey(w)]: undefined, homeWhen: undefined });
+    UI.toast((w === 'overview' ? 'Resumen' : 'Modo viaje') + ' como al principio');
+  };
   A.setUnits = (el) => S.setSettings({ units: el.dataset.value });
   A.setTravel = (el) => S.setSettings({ travelMode: el.dataset.value });
   A.setHomeViews = (el) => S.setSettings({ homeViews: el.dataset.value });

@@ -134,22 +134,30 @@ JT.cards = (function () {
 
   /** Fila de gasto con todo el detalle: categoría, ciudad y lugar; cómo se pagó, quién y cuánto toca a cada uno; notas.
       Los de días anteriores llevan 🔒 (se abren bloqueados). */
-  function expenseRow(e, mainValue) {
+  function expenseRow(e, mainValue, o) {
+    o = o || {};
     const s = S.get(), c = D.EXPENSE[e.category] || ['Gasto', '•'], payer = e.paidById && s.travelers[e.paidById];
     const pay = e.paymentMethod && D.PAYMENT[e.paymentMethod], city = e.cityId && s.cities[e.cityId];
     const parts = (e.splitWithIds || []).filter((id) => s.travelers[id]), multi = Object.keys(s.travelers).length > 1;
-    const line1 = [c[0], city ? city.name : '', e.placeName].filter(Boolean).join(' · ');
+    // Tipo, ciudad y lugar como etiquetas (cada una con su color), debajo del título.
+    const tags = '<span class="xtags"><span class="xtag xtag--cat" style="--xc:' + catColor(e.category) + '">' + esc(c[0]) + '</span>' +
+      (city ? '<span class="xtag xtag--city"' + (city.color ? ' style="--xc:' + esc(city.color) + '"' : '') + '>📍 ' + esc(city.name) + '</span>' : '') +
+      (e.placeName ? '<span class="xtag xtag--place">' + esc(e.placeName) + '</span>' : '') + '</span>';
     const line2 = [pay ? pay[1] + ' ' + pay[0] : '', multi && payer ? 'pagó ' + payer.name : '', parts.length > 1 ? 'entre ' + parts.length + ': ' + U.money(e.amount / parts.length, e.currency) + ' c/u' : ''].filter(Boolean).join(' · ');
     const locked = e.date < S.today().now.date;
     const cov = JT.cards && JT.cards.coveredOf ? JT.cards.coveredOf(e) : null; // dinero recibido para este gasto
-    const meta = '<small class="muted block">' + esc(line1) + '</small>' + (line2 ? '<small class="muted block">' + esc(line2) + '</small>' : '') +
+    // Filtrando por persona: lo que le toca de este gasto.
+    const pp = o.person && s.travelers[o.person], share = pp && JT.cards.shareOf ? JT.cards.shareOf(e, o.person) : 0;
+    const mine = pp ? '<small class="exp__mine' + (share ? '' : ' is-zero') + '">' + (share ? (pp.isMe ? 'Tu parte: ' : 'Parte de ' + esc(pp.name) + ': ') + '<b class="mono">' + U.money(share, e.currency) + '</b>' + (share < e.amount - 0.005 ? ' de ' + U.money(e.amount, e.currency) : ' (todo)')
+      : (pp.isMe ? 'No te toca nada: pagaste por otros' : 'No le toca nada: pagó por otros')) + '</small>' : '';
+    const meta = tags + (line2 ? '<small class="muted block">' + esc(line2) + '</small>' : '') + mine +
       (e.notes ? '<small class="exp__note">' + esc(e.notes) + '</small>' : '') +
       (e.taxFree || locked || cov ? '<small class="exp__tags">' + (cov ? '<span class="pill pill--success">💝 ' + (cov.full ? 'Pagado' : 'Cubierto ' + U.money(cov.amount, e.currency)) + (cov.from ? ' · ' + esc(cov.from) : '') + '</span>' : '') + (e.taxFree ? '<span class="pill pill--neutral">🛍️ Tax free</span>' : '') + (locked ? '<span class="exp__lock" title="Bloqueado: de un día anterior">🔒</span>' : '') + '</small>' : '');
     return '<div class="swipe" data-swipe>' +
       '<div class="swipe__actions"><button type="button" class="swipe__btn" data-act="dupExpense" data-id="' + e.id + '">' + U.icon('copy', 18) + 'Duplicar</button>' +
       '<button type="button" class="swipe__btn swipe__btn--danger" data-act="delExpense" data-id="' + e.id + '">' + U.icon('trash', 18) + 'Eliminar</button></div>' +
       '<div class="swipe__content exp card--tap" tabindex="0" data-act="editExpense" data-id="' + e.id + '">' +
-      '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] + '</span><div class="grow"><strong>' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
+      '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] + '</span><div class="grow"><strong class="exp__title">' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
       '<div class="exp__amount"><strong class="mono">' + U.money(e.amount, e.currency) + '</strong>' + (mainValue ? '<small class="muted" data-noeur>' + esc(mainValue) + '</small>' : '') + '</div></div></div>';
   }
 

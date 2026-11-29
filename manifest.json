@@ -17,9 +17,9 @@
     "params": { "title": "title", "text": "text", "url": "url" }
   },
   "shortcuts": [
-    { "name": "Conversor ¥ → €", "short_name": "¥ → €", "description": "Pasar yenes a euros", "url": "./index.html#/convert", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Nuevo gasto", "short_name": "Gasto", "description": "Apuntar un gasto", "url": "./index.html#/expenses?add=1", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
-    { "name": "Frases", "short_name": "Frases", "description": "Frases en japonés", "url": "./index.html#/phrases", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+    { "name": "Conversor ¥ → €", "short_name": "¥ → €", "description": "Pasar yenes a euros", "url": "./index.html#/convert", "icons": [{ "src": "icons/sc-yen-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/sc-yen-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Nuevo gasto", "short_name": "Gasto", "description": "Apuntar un gasto", "url": "./index.html#/expenses?add=1", "icons": [{ "src": "icons/sc-gasto-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/sc-gasto-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Frases", "short_name": "Frases", "description": "Frases en japonés", "url": "./index.html#/phrases", "icons": [{ "src": "icons/sc-frases-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/sc-frases-96.png", "sizes": "96x96", "type": "image/png" }] }
   ],
   "icons": [
     {

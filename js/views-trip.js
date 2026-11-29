@@ -44,11 +44,11 @@
       const at = r.checkoutTime ? ' a las ' + r.checkoutTime : '';
       if (r.endDate === n.date && (!r.checkoutTime || n.minutes < U.toMin(r.checkoutTime)))
         out.push(UI.banner('warn', 'bed', 'Hoy dejas ' + r.name + (r.checkoutTime ? ' · salida antes de las ' + r.checkoutTime : ''), checkedText(r, 'Toca para repasar lo que no te puedes dejar.'), { data: { act: 'checkoutList', id: r.id } }));
-      else if (r.endDate === tomorrow && n.minutes >= 18 * 60)
+      else if (r.endDate === tomorrow && fromHour('eve', n))
         out.push(UI.banner('info', 'bed', 'Mañana dejas ' + r.name + at, checkedText(r, 'Buen momento para ir haciendo la maleta. Toca para ver la lista.'), { data: { act: 'checkoutList', id: r.id } }));
       // Pagar en el alojamiento: tiene coste, no está en Gastos y no lo has marcado como pagado.
       const ex = JT.cards.costExpense ? JT.cards.costExpense('reservations', r.id) : null;
-      if (r.cost && !ex && !r.payNoted && (r.endDate === n.date || (r.endDate === tomorrow && n.minutes >= 18 * 60)))
+      if (r.cost && !ex && !r.payNoted && (r.endDate === n.date || (r.endDate === tomorrow && fromHour('eve', n))))
         out.push('<div class="banner banner--accent paybar">' + U.icon('wallet', 20) + '<div class="banner__text"><strong>' + esc((r.endDate === n.date ? 'Hoy pagas en ' : 'Mañana pagas en ') + r.name) + ': ' + U.money(r.cost, r.currency || 'JPY') + '</strong>' +
           '<span>Si ya estaba pagado (por ejemplo, en la web al reservar), márcalo y no vuelve a salir.</span>' +
           '<span class="row row--wrap paybar__btns">' + UI.btn('Apuntar el pago', { icon: 'plus', size: 'sm', data: { act: 'payLodging', id: r.id } }) + UI.btn('Ya estaba pagado', { size: 'sm', variant: 'ghost', data: { act: 'payNoted', id: r.id } }) + '</span></div></div>');
@@ -278,45 +278,49 @@
     // Cabecera compacta: cuenta atrás (o el día de hoy) en una línea, con «Probar el Modo viaje» al lado.
     // Durante el viaje, la tarjeta se tiñe del color de la ciudad donde estás (con su kanji al lado del nombre).
     const tint = t.phase === 'during' && t.city ? cityTint(t.city) : '';
-    let html = '<div class="card stack-sm' + (tint ? ' card--city' : t.phase === 'during' ? ' card--accent' : '') + '"' + tint + '><div class="hero"><div class="grow"><div class="eyebrow">' + (t.phase === 'during' ? esc(U.fmtDay(n.date).toUpperCase()) : t.phase === 'before' ? 'CUENTA ATRÁS' : 'FIN') + '</div>' +
-      '<h2 class="title">' + esc(title) + (t.phase === 'during' && C.cityJa(t.city) ? ' <span class="ja-name" lang="ja">' + esc(C.cityJa(t.city)) + '</span>' : '') + '</h2><p class="muted small">' + esc(sub) + '</p></div>' +
-      (t.phase === 'before' ? UI.btn('Probar Modo viaje', { icon: 'nav', size: 'sm', variant: 'ghost', data: { act: 'simulate' } }) : '') + '</div>' +
-      C.clocks(n) + C.cityStrip(n.date) + '</div>';
-    // Antes de salir: repaso de lo importante (copia sin conexión, voz, hoteles, emergencia…).
-    if (t.phase === 'before' && t.daysUntil <= 30) {
-      const r = JT.ready ? JT.ready.syncSummary() : null;
-      html += UI.banner(r && r.pending ? 'warn' : 'info', 'check', '¿Listo para el viaje?', r && r.pending ? r.pending + (r.pending === 1 ? ' cosa por preparar' : ' cosas por preparar') + ' · toca para verlas' : 'Comprueba la copia sin conexión, la voz japonesa y lo demás antes de salir.', { data: { act: 'go', to: 'ready' } });
-    }
-    html += alerts(t);
-    if (t.phase === 'during' && t.day && n.minutes >= 18 * 60) html += diaryCard(t.day);
-    // Por la noche (y la víspera del viaje), lo de mañana en un vistazo.
-    if ((t.phase === 'during' && n.minutes >= 18 * 60) || (t.phase === 'before' && t.daysUntil === 1)) html += tomorrowCard(U.addDays(n.date, 1));
-    if (t.phase === 'after') html += UI.banner('accent', 'sparkle', 'Resumen del viaje', 'Días, ciudades, sitios, comidas probadas, gasto y tu mejor día, para compartir.', { data: { act: 'go', to: 'summary' } });
-    if (t.phase === 'after' && S.sortedDays().some((d) => d.diary || d.mood)) html += UI.banner('info', 'book', 'Tu diario del viaje', 'Todos los días que escribiste, para releerlos o compartirlos.', { data: { act: 'go', to: 'diary' } });
-    if (up[0]) html += nextUpCard(up[0], up[0].isToday ? 'SIGUIENTE' : 'PRÓXIMO PLAN');
-    html += C.quick([
-      ['calendar', '+ Actividad', { act: 'newActivity', day: t.phase === 'during' && t.day ? t.day.id : '' }],
-      ['wallet', '+ Gasto', { act: 'newExpense' }],
-      ['food', '+ Restaurante', { act: 'newRestaurant' }],
-      ['note', '+ Nota', { act: 'newNote' }]
-    ]);
-    html += C.tripHub();
-    if (t.day) {
-      html += UI.section(t.phase === 'during' ? 'Resumen de hoy' : t.phase === 'before' ? 'Día 1 · ' + (t.city ? t.city.name : '') : 'Último día',
+    const blocks = {
+      hero: () => '<div class="card stack-sm' + (tint ? ' card--city' : t.phase === 'during' ? ' card--accent' : '') + '"' + tint + '><div class="hero"><div class="grow"><div class="eyebrow">' + (t.phase === 'during' ? esc(U.fmtDay(n.date).toUpperCase()) : t.phase === 'before' ? 'CUENTA ATRÁS' : 'FIN') + '</div>' +
+        '<h2 class="title">' + esc(title) + (t.phase === 'during' && C.cityJa(t.city) ? ' <span class="ja-name" lang="ja">' + esc(C.cityJa(t.city)) + '</span>' : '') + '</h2><p class="muted small">' + esc(sub) + '</p></div>' +
+        (t.phase === 'before' ? UI.btn('Probar Modo viaje', { icon: 'nav', size: 'sm', variant: 'ghost', data: { act: 'simulate' } }) : '') + '</div>' +
+        C.clocks(n) + C.cityStrip(n.date) + '</div>',
+      // Antes de salir: repaso de lo importante (copia sin conexión, voz, hoteles, emergencia…).
+      ready: function () {
+        if (t.phase !== 'before' || t.daysUntil > 30) return '';
+        const r = JT.ready ? JT.ready.syncSummary() : null;
+        return UI.banner(r && r.pending ? 'warn' : 'info', 'check', '¿Listo para el viaje?', r && r.pending ? r.pending + (r.pending === 1 ? ' cosa por preparar' : ' cosas por preparar') + ' · toca para verlas' : 'Comprueba la copia sin conexión, la voz japonesa y lo demás antes de salir.', { data: { act: 'go', to: 'ready' } });
+      },
+      diary: () => (t.phase === 'during' && t.day && fromHour('diary', n) ? diaryCard(t.day) : ''),
+      // Por la noche (o desde la hora que elijas) y la víspera del viaje, lo de mañana en un vistazo.
+      tomorrow: () => ((t.phase === 'during' && fromHour('tomorrow', n)) || (t.phase === 'before' && t.daysUntil === 1) ? tomorrowCard(U.addDays(n.date, 1)) : ''),
+      after: () => (t.phase !== 'after' ? '' : UI.banner('accent', 'sparkle', 'Resumen del viaje', 'Días, ciudades, sitios, comidas probadas, gasto y tu mejor día, para compartir.', { data: { act: 'go', to: 'summary' } }) +
+        (S.sortedDays().some((d) => d.diary || d.mood) ? UI.banner('info', 'book', 'Tu diario del viaje', 'Todos los días que escribiste, para releerlos o compartirlos.', { data: { act: 'go', to: 'diary' } }) : '')),
+      next: () => (up[0] ? nextUpCard(up[0], up[0].isToday ? 'SIGUIENTE' : 'PRÓXIMO PLAN') : ''),
+      quick: () => C.quick([
+        ['calendar', '+ Actividad', { act: 'newActivity', day: t.phase === 'during' && t.day ? t.day.id : '' }],
+        ['wallet', '+ Gasto', { act: 'newExpense' }],
+        ['food', '+ Restaurante', { act: 'newRestaurant' }],
+        ['note', '+ Nota', { act: 'newNote' }]
+      ]),
+      hub: () => C.tripHub(),
+      today: () => (!t.day ? '' : UI.section(t.phase === 'during' ? 'Resumen de hoy' : t.phase === 'before' ? 'Día 1 · ' + (t.city ? t.city.name : '') : 'Último día',
         UI.card(dayList.length ? '<div class="mini-tl">' + dayList.slice(0, 5).map((a) => '<div class="mini-tl__row' + (a.status === 'done' ? ' is-done' : '') + '"><span class="mono">' + (a.startTime || '··:··') + '</span><span>' + D.ACTIVITY[a.category][1] + ' ' + esc(a.title) + '</span></div>').join('') +
           (dayList.length > 5 ? '<small class="faint">+' + (dayList.length - 5) + ' más · toca para ver el día</small>' : '') + '</div>' : '<p class="muted">Sin actividades. Toca para planificar.</p>', { data: { act: 'go', to: 'day/' + t.day.id } }),
-        UI.btn('Ver día', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'day/' + t.day.id } }));
-    }
-    html += UI.section('Gastos', UI.card('<div class="stats">' + UI.stat('Gastado', spent.text, '', true) +
-      (budget ? UI.stat('Restante', U.money(budget - spent.total, spent.main), 'de ' + U.money(budget, spent.main)) : UI.stat('Presupuesto', '—', 'Defínelo en Ajustes')) + '</div>' +
-      (budget ? UI.progress(spent.total / budget, spent.total > budget ? 'accent' : 'info') : '') + C.catStack(Object.values(s.expenses), 3) +
-      (spent.extra ? '<small class="faint">+ ' + esc(spent.extra) + ' sin convertir</small>' : ''), { data: { act: 'go', to: 'expenses' }, cls: 'stack' }),
-      UI.btn('Detalle', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'expenses' } }));
-    if (up.length > 1) {
+        UI.btn('Ver día', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'day/' + t.day.id } }))),
+      money: () => UI.section('Gastos', UI.card('<div class="stats">' + UI.stat('Gastado', spent.text, '', true) +
+        (budget ? UI.stat('Restante', U.money(budget - spent.total, spent.main), 'de ' + U.money(budget, spent.main)) : UI.stat('Presupuesto', '—', 'Defínelo en Ajustes')) + '</div>' +
+        (budget ? UI.progress(spent.total / budget, spent.total > budget ? 'accent' : 'info') : '') + C.catStack(Object.values(s.expenses), 3) +
+        (spent.extra ? '<small class="faint">+ ' + esc(spent.extra) + ' sin convertir</small>' : ''), { data: { act: 'go', to: 'expenses' }, cls: 'stack' }),
+        UI.btn('Detalle', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'expenses' } })),
       // Plegado: abre cuando quieras ver lo que viene, sin alargar Inicio.
-      html += UI.details('Próximos planes (' + (up.length - 1) + ')', '<div class="mini-tl">' + up.slice(1).map((u) => '<button type="button" class="mini-tl__row" data-act="go" data-to="activity/' + u.activity.id + '"><span class="mini-tl__when"><small class="muted">' + esc(u.isToday ? 'Hoy' : U.fmtDay(u.day.date).split(' ').slice(0, 2).join(' ')) + '</small><span class="mono">' + (u.activity.startTime || '··:··') + '</span></span><span>' + D.ACTIVITY[u.activity.category][1] + ' ' + esc(u.activity.title) + '</span></button>').join('') + '</div>' +
-        UI.btn('Ver el itinerario', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'itinerary' } }), false);
-    }
+      upcoming: () => (up.length < 2 ? '' : UI.details('Próximos planes (' + (up.length - 1) + ')', '<div class="mini-tl">' + up.slice(1).map((u) => '<button type="button" class="mini-tl__row" data-act="go" data-to="activity/' + u.activity.id + '"><span class="mini-tl__when"><small class="muted">' + esc(u.isToday ? 'Hoy' : U.fmtDay(u.day.date).split(' ').slice(0, 2).join(' ')) + '</small><span class="mono">' + (u.activity.startTime || '··:··') + '</span></span><span>' + D.ACTIVITY[u.activity.category][1] + ' ' + esc(u.activity.title) + '</span></button>').join('') + '</div>' +
+        UI.btn('Ver el itinerario', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'itinerary' } }), false))
+    };
+    // La cabecera va arriba del todo si está visible; los avisos, justo debajo (siempre); luego el resto en tu orden.
+    const lay = overviewLayout().filter((b) => b.on);
+    let html = lay.some((b) => b.id === 'hero') ? blocks.hero() : '';
+    html += alerts(t);
+    lay.forEach(function (b) { if (b.id !== 'hero') html += blocks[b.id](); });
+    html += '<p class="center">' + UI.btn('Personalizar Inicio', { icon: 'settings', size: 'sm', variant: 'ghost', data: { act: 'go', to: 'inicio' } }) + '</p>';
     return html;
   }
 
@@ -353,27 +357,61 @@
 
   /* El Modo viaje está hecho de bloques que eliges y ordenas en Ajustes → Modo viaje.
      Los avisos (simulación, check-out) van siempre arriba. */
+  /* Cuándo salen los bloques que dependen de la hora o del día (Personalizar Inicio → settings.homeWhen).
+     Horas: 0 = todo el día. Días: cuántos días antes. Se comparten entre el Resumen y el Modo viaje. */
+  const WHEN_DEF = { diary: 18, tomorrow: 18, eve: 18, move: 2, ret: 2 };
+  function when(k) { const w = S.get().settings.homeWhen || {}; return w[k] !== undefined ? Number(w[k]) : WHEN_DEF[k]; }
+  const fromHour = (k, n) => n.minutes >= when(k) * 60;
+  const hourText = (k) => (when(k) ? 'Desde las ' + String(when(k)).padStart(2, '0') + ':00' : 'Todo el día');
+  C.when = when; C.WHEN_DEF = WHEN_DEF; C.hourText = hourText;
+
+  /* [id, nombre, cuándo sale (texto o función), qué ajuste de hora o día lo controla] */
   const TRAVEL_BLOCKS = [
-    ['where', 'Dónde estás (día y ciudades)'], ['now', 'Ahora y siguiente plan'], ['lockers', 'Taquillas y envíos de maletas'], ['quick', 'Accesos rápidos'],
-    ['diary', 'Diario (por la noche)'], ['tomorrow', 'Mañana en un vistazo (por la noche)'], ['move', 'Cambio de ciudad (checklist, 2 días antes)'], ['return', 'Antes del vuelo (los 2 últimos días)'], ['converter', 'Conversor ¥ ⇄ €'], ['talk', 'Para comunicarte (frases y alergias)'],
-    ['hotel', 'Esta noche duermes en'], ['gifts', 'Regalos y compras por hacer aquí'], ['money', 'Gastos (hoy, total, categorías y últimos)'], ['suica', 'Cartera (Suica y efectivo)'],
-    ['reservations', 'Reservas de hoy'], ['later', 'Más tarde hoy'], ['notes', 'Notas de la ciudad'], ['hub', 'Tu viaje (apartados)']
+    ['where', 'Dónde estás (día, relojes y ciudades)', 'Siempre, durante el viaje'], ['now', 'Ahora y siguiente plan', 'Siempre'],
+    ['lockers', 'Taquillas y envíos de maletas', 'Mientras tengas una taquilla o una maleta enviada'], ['quick', 'Accesos rápidos', 'Siempre'],
+    ['diary', 'Diario de hoy', () => hourText('diary'), 'diary'], ['tomorrow', 'Mañana en un vistazo', () => hourText('tomorrow'), 'tomorrow'],
+    ['move', 'Cambio de ciudad (checklist)', () => (when('move') === 1 ? 'El día antes' : 'Desde ' + when('move') + ' días antes') + ' de cada cambio de ciudad', 'move'],
+    ['return', 'Antes del vuelo', () => (when('ret') === 1 ? 'El último día' : 'Los ' + when('ret') + ' últimos días') + ' del viaje', 'ret'],
+    ['converter', 'Conversor ¥ ⇄ €', 'Siempre'], ['talk', 'Para comunicarte (frases y alergias)', 'Siempre'],
+    ['hotel', 'Esta noche duermes en', 'Si tienes alojamiento apuntado para esta noche'], ['gifts', 'Regalos y compras por hacer aquí', 'Si tienes compras pendientes en la ciudad donde estás'],
+    ['money', 'Gastos (hoy, total, categorías y últimos)', 'Siempre'], ['suica', 'Cartera (Suica y efectivo)', 'Si usas la Suica o el efectivo de la Cartera'],
+    ['reservations', 'Reservas de hoy', 'Si hoy tienes reservas'], ['later', 'Más tarde hoy', 'Si te quedan planes hoy'],
+    ['notes', 'Notas de la ciudad', 'Si hay notas de la ciudad o del día'], ['hub', 'Tu viaje (apartados)', 'Siempre']
+  ];
+  /* El Resumen de Inicio, también por bloques (settings.overviewBlocks). Los avisos van siempre arriba. */
+  const OVERVIEW_BLOCKS = [
+    ['hero', 'Cabecera: cuenta atrás o el día, relojes y ciudades', 'Siempre'], ['ready', '¿Listo para el viaje?', 'El último mes antes de salir'],
+    ['diary', 'Diario de hoy', () => hourText('diary') + ', durante el viaje', 'diary'], ['tomorrow', 'Mañana en un vistazo', () => hourText('tomorrow') + ' (y la víspera del viaje)', 'tomorrow'],
+    ['after', 'Resumen y diario del viaje', 'Al terminar el viaje'], ['next', 'Siguiente plan', 'Si tienes un plan próximo'],
+    ['quick', 'Accesos rápidos (+ Actividad, + Gasto…)', 'Siempre'], ['hub', 'Tu viaje (apartados)', 'Siempre'],
+    ['today', 'Resumen de hoy', 'Durante el viaje (antes, el día 1; al acabar, el último)'], ['money', 'Gastos', 'Siempre'],
+    ['upcoming', 'Próximos planes (plegado)', 'Si tienes más de un plan próximo']
   ];
 
-  /** [{ id, label, on }] en tu orden; los bloques nuevos de futuras versiones se añaden al final, visibles. */
-  function travelLayout() {
-    const cfg = S.get().settings.travelBlocks || {}, off = cfg.off || [];
-    const known = TRAVEL_BLOCKS.map((b) => b[0]);
+  /** [{ id, label, when, setting, on }] en tu orden; los bloques nuevos de futuras versiones se colocan tras su anterior, visibles. */
+  function layoutOf(defs, cfg) {
+    cfg = cfg || {};
+    const off = cfg.off || [], known = defs.map((b) => b[0]);
     const order = (cfg.order || []).filter((id) => known.indexOf(id) > -1);
-    // Un bloque nuevo (de una versión posterior) se coloca detrás del que lo precede en el orden de serie.
     known.forEach(function (id, k) {
       if (order.indexOf(id) > -1) return;
       const after = k > 0 ? order.indexOf(known[k - 1]) : -1;
       order.splice(after + 1, 0, id);
     });
-    return order.map((id) => ({ id: id, label: TRAVEL_BLOCKS.find((b) => b[0] === id)[1], on: off.indexOf(id) === -1 }));
+    return order.map(function (id) {
+      const d = defs.find((b) => b[0] === id);
+      return { id: id, label: d[1], when: typeof d[2] === 'function' ? d[2]() : d[2], setting: d[3] || '', on: off.indexOf(id) === -1 };
+    });
   }
-  C.travelLayout = travelLayout;
+  const travelLayout = () => layoutOf(TRAVEL_BLOCKS, S.get().settings.travelBlocks);
+  /** En el Resumen la cabecera va siempre arriba (con los avisos debajo): sólo se puede ocultar, no mover. */
+  function overviewLayout() {
+    const l = layoutOf(OVERVIEW_BLOCKS, S.get().settings.overviewBlocks), i = l.findIndex((b) => b.id === 'hero');
+    if (i > 0) l.unshift(l.splice(i, 1)[0]);
+    if (l[0] && l[0].id === 'hero') l[0].fixed = true;
+    return l;
+  }
+  C.travelLayout = travelLayout; C.overviewLayout = overviewLayout;
 
   /** Los 3 últimos gastos de hoy (tocar uno lo abre para corregirlo). */
   function lastToday(all, date) {
@@ -440,11 +478,11 @@
     return items;
   }
   function returnCard(t) {
-    if (t.phase !== 'during' || t.totalDays - t.dayNumber > 1) return '';
+    if (t.phase !== 'during' || t.totalDays - t.dayNumber > when('ret') - 1) return '';
     const done = S.get().settings.returnDone || {}, items = returnItems();
     const nDone = items.filter((i) => done[i.k]).length, left = t.totalDays - t.dayNumber;
     const sorted = items.slice().sort((a, b) => !!done[a.k] - !!done[b.k]);
-    return '<div class="card cl tone-blue retc stack-sm"><div class="cl__head"><span class="cl__emoji" aria-hidden="true">✈️</span><span class="grow"><small class="eyebrow muted block">ANTES DEL VUELO · ' + (left === 0 ? 'VUELVES HOY' : 'VUELVES MAÑANA') + '</small>' +
+    return '<div class="card cl tone-blue retc stack-sm"><div class="cl__head"><span class="cl__emoji" aria-hidden="true">✈️</span><span class="grow"><small class="eyebrow muted block">ANTES DEL VUELO · ' + (left === 0 ? 'VUELVES HOY' : left === 1 ? 'VUELVES MAÑANA' : 'VUELVES EN ' + left + ' DÍAS') + '</small>' +
       '<strong class="cl__title">Preparar la vuelta</strong><span class="cl__bar"><span style="width:' + (items.length ? (nDone / items.length) * 100 : 0) + '%"></span></span></span><span class="cl__count mono">' + nDone + '/' + items.length + '</span></div>' +
       '<div class="cl__items">' + sorted.map((i) => '<div class="check cl__item' + (done[i.k] ? ' is-done' : '') + '"><button type="button" class="check__main" role="checkbox" aria-checked="' + !!done[i.k] + '" data-act="returnToggle" data-k="' + esc(i.k) + '"><span class="check__box">' + (done[i.k] ? U.icon('check', 16) : '') + '</span><span class="grow"><span class="block">' + esc(i.t) + '</span>' + (i.sub ? '<small class="muted">' + esc(i.sub) + '</small>' : '') + '</span></button>' +
         (i.data && !done[i.k] ? UI.iconBtn('chevron', 'Abrir', i.data, { size: 16 }) : '') + '</div>').join('') + '</div></div>';
@@ -459,7 +497,7 @@
   /** Modo viaje: 2 días antes de cada cambio, la checklist con lo pendiente para marcar ahí mismo. */
   function moveCard(date) {
     const s = S.get(), nm = nextMove(date);
-    if (!nm.move || nm.days > 2) return '';
+    if (!nm.move || nm.days > when('move')) return '';
     syncMoveLists();
     const lists = Object.values(s.checklists).filter((l) => l.section === 'move');
     if (!lists.length) return '';
@@ -506,8 +544,8 @@
       move: () => moveCard(n.date),
       return: () => returnCard(t),
       lockers: () => lockerCards(n, true),
-      diary: () => (day && n.minutes >= 18 * 60 ? diaryCard(day) : ''),
-      tomorrow: () => (n.minutes >= 18 * 60 ? tomorrowCard(U.addDays(n.date, 1)) : ''),
+      diary: () => (day && fromHour('diary', n) ? diaryCard(day) : ''),
+      tomorrow: () => (fromHour('tomorrow', n) ? tomorrowCard(U.addDays(n.date, 1)) : ''),
       converter: () => C.quickConverter(),
       talk: () => talkCard((current || next) && (current || next).activity),
       hotel: function () {
@@ -527,7 +565,7 @@
         const all = Object.values(s.expenses), spentToday = C.moneySum(all.filter((e) => e.date === n.date)), spentAll = C.moneySum(all), budget = s.trip.totalBudget;
         return UI.section('Gastos', UI.card('<div class="stats">' + UI.stat('Hoy', spentToday.text, '', true) + UI.stat('Total viaje', spentAll.text, budget ? 'de ' + U.money(budget, spentAll.main) : '') + '</div>' +
           (budget ? UI.progress(spentAll.total / budget, spentAll.total > budget ? 'accent' : 'info') + '<small class="muted">' + (spentAll.total > budget ? 'Te has pasado ' + U.money(spentAll.total - budget, spentAll.main) : 'Quedan ' + U.money(budget - spentAll.total, spentAll.main) + ' · ' + Math.round((spentAll.total / budget) * 100) + '% gastado') + '</small>' : '') +
-          C.catStack(all, 3) + (spentAll.extra ? '<small class="faint">+ ' + esc(spentAll.extra) + ' sin convertir</small>' : '') + (C.quickExpenseRow ? C.quickExpenseRow() : '') + lastToday(all, n.date), { cls: 'stack', data: { act: 'go', to: 'expenses' } }),
+          C.catStack(all, 3) + (spentAll.extra ? '<small class="faint">+ ' + esc(spentAll.extra) + ' sin convertir</small>' : '') + lastToday(all, n.date), { cls: 'stack', data: { act: 'go', to: 'expenses' } }),
           UI.btn('Detalle', { size: 'sm', variant: 'ghost', data: { act: 'go', to: 'expenses' } }));
       },
       suica: function () {
@@ -552,7 +590,7 @@
     // Los bloques con título se pliegan tocándolo (se recuerda en settings.travelFolded).
     const folded = s.settings.travelFolded || [];
     travelLayout().forEach(function (b) { if (!b.on) return; const h = blocks[b.id](); if (h) html += foldable(b.id, h, folded.indexOf(b.id) > -1); });
-    html += '<p class="center">' + UI.btn('Personalizar el Modo viaje', { icon: 'settings', size: 'sm', variant: 'ghost', data: { act: 'customizeTravel' } }) + '</p>';
+    html += '<p class="center">' + UI.btn('Personalizar Inicio', { icon: 'settings', size: 'sm', variant: 'ghost', data: { act: 'go', to: 'inicio' } }) + '</p>';
     return html;
   }
 
@@ -570,11 +608,68 @@
     S.setSettings({ travelFolded: list });
   };
 
-  A.customizeTravel = function () {
-    (JT.uiState.settingsOpen = JT.uiState.settingsOpen || {})['Modo viaje'] = true;
-    JT.go('settings');
-    setTimeout(function () { const el = document.querySelector('details.fold[data-fold="Modo viaje"]'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 120);
+  /* ── Personalizar Inicio (#/inicio): qué se ve, en qué orden y cuándo ──
+     Pestañas Modo viaje | Resumen | Avisos. Los bloques que dependen de la hora o del día llevan sus chips. */
+  A.customizeTravel = () => JT.go('inicio');
+  const HOURS = [0, 12, 14, 15, 16, 17, 18, 19, 20, 21];
+  const WHEN_OPTS = {
+    diary: HOURS.map((h) => [h, h ? h + ':00' : 'Todo el día']), tomorrow: HOURS.map((h) => [h, h ? h + ':00' : 'Todo el día']), eve: HOURS.map((h) => [h, h ? h + ':00' : 'Todo el día']),
+    move: [1, 2, 3, 4, 5, 7].map((d) => [d, d === 1 ? '1 día' : d + ' días']), ret: [1, 2, 3, 4, 5].map((d) => [d, d === 1 ? 'El último' : d + ' días'])
   };
+  function whenChips(k) {
+    const v = when(k);
+    return '<div class="chips chips--scroll whenchips">' + WHEN_OPTS[k].map((o) => '<button type="button" class="chip chip--btn' + (o[0] === v ? ' is-on' : '') + '" aria-pressed="' + (o[0] === v) + '" data-act="setWhen" data-k="' + k + '" data-value="' + o[0] + '"><span>' + esc(o[1]) + (o[0] === WHEN_DEF[k] ? ' ·' : '') + '</span></button>').join('') + '</div>';
+  }
+  A.setWhen = function (el) {
+    const w = Object.assign({}, S.get().settings.homeWhen || {}), k = el.dataset.k, v = Number(el.dataset.value);
+    if (v === WHEN_DEF[k]) delete w[k]; else w[k] = v;
+    S.setSettings({ homeWhen: w });
+  };
+  /* Avisos de arriba: siempre salen cuando toca (no se ocultan); aquí se explica cuándo y se ajusta la víspera. */
+  const ALERTS_INFO = [
+    ['🧳', 'Dejar el alojamiento hoy', 'El día de salida, hasta la hora del check-out'],
+    ['🌙', 'Dejar el alojamiento mañana y pagar en el alojamiento', () => 'La víspera, ' + hourText('eve').toLowerCase(), 'eve'],
+    ['✈️', 'Antes del vuelo', () => (when('ret') === 1 ? 'El último día' : 'Los ' + when('ret') + ' últimos días') + ' (en el Modo viaje es un bloque)', 'ret'],
+    ['🔐', 'Taquillas y maletas enviadas', 'Mientras estén apuntadas'],
+    ['🚄', 'Tren o vuelo de mañana', 'Todo el día anterior'],
+    ['🔔', 'Reserva con hora', 'Las 3 horas antes'],
+    ['📝', 'Datos por completar', 'Hasta que acaba el viaje, si faltan datos importantes'],
+    ['💾', 'Copia de seguridad', 'Cada 2 días durante el viaje; cada semana antes y después'],
+    ['☑️', 'Tareas antes del viaje', 'Más de un mes antes (luego lo cuenta «¿Listo para el viaje?»)'],
+    ['💱', 'Sin tipo de cambio', 'Si tienes gastos en otra moneda y aún no se ha descargado']
+  ];
+  V.inicio = function () {
+    const s = S.get(), st = s.settings, ui = JT.uiState, tab = ui.homeSetupTab || 'travel', hv = st.homeViews || 'both';
+    const seg = (act, value, opts) => '<div class="seg">' + opts.map((o) => '<button type="button" class="seg__item' + (o[0] === value ? ' is-on' : '') + '" aria-pressed="' + (o[0] === value) + '" data-act="' + act + '" data-value="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+    let html = UI.header({ back: true, title: 'Personalizar Inicio', subtitle: 'Qué se ve, en qué orden y cuándo' });
+    html += UI.card('<span class="field__label">En Inicio</span>' + seg('setHomeViews', hv, [['both', 'Los dos'], ['overview', 'Sólo Resumen'], ['travel', 'Sólo Modo viaje']]) +
+      (hv === 'both' ? '<span class="field__label">Cuál sale al abrir</span>' + seg('setTravel', st.travelMode, [['auto', 'Automático'], ['on', 'Modo viaje'], ['off', 'Resumen']]) +
+        '<small class="muted">Automático: Modo viaje durante las fechas del viaje y Resumen antes y después.</small>' : ''), { cls: 'stack-sm' });
+    html += '<div class="seg seg--3" role="tablist">' + [['travel', '🧭 Modo viaje'], ['overview', 'Resumen'], ['alerts', 'Avisos']].map((x) =>
+      '<button type="button" role="tab" class="seg__item' + (tab === x[0] ? ' is-on' : '') + '" aria-selected="' + (tab === x[0]) + '" data-act="homeSetupTab" data-value="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+    if (tab === 'alerts') {
+      html += '<p class="muted small">Salen arriba del todo, en el Resumen y en el Modo viaje, sólo cuando hacen falta. No se pueden ocultar, pero sí cambiar cuándo empiezan los de la víspera y la vuelta.</p>';
+      html += UI.card(ALERTS_INFO.map((a) => '<div class="hs-alert"><span class="hs-alert__emoji" aria-hidden="true">' + a[0] + '</span><span class="grow"><strong class="block">' + esc(a[1]) + '</strong><small class="hs-when">🕒 ' + esc(typeof a[2] === 'function' ? a[2]() : a[2]) + '</small>' + (a[3] ? whenChips(a[3]) : '') + '</span></div>').join(''), { cls: 'hs-list' });
+    } else {
+      const lay = tab === 'travel' ? travelLayout() : overviewLayout(), which = tab;
+      const nOn = lay.filter((b) => b.on).length;
+      html += '<p class="muted small">' + (tab === 'travel' ? 'Lo que ves en el Modo viaje' : 'Lo que ves en el Resumen') + ': marca lo que quieres, ordénalo con las flechas y elige desde cuándo salen los de la noche y los de antes de un cambio. ' + nOn + ' de ' + lay.length + ' visibles.</p>';
+      html += '<div class="tblocks">' + lay.map(function (b, i, arr) {
+        const first = i === 0 || (arr[0].fixed && i === 1), last = i === arr.length - 1;
+        return '<div class="tblock tblock--when' + (b.on ? '' : ' is-off') + '">' +
+          '<div class="tblock__top"><button type="button" class="tblock__toggle" data-act="tbToggle" data-which="' + which + '" data-id="' + b.id + '" aria-pressed="' + b.on + '"><span class="check__box">' + U.icon('check', 14) + '</span><span class="grow"><span class="block">' + esc(b.label) + '</span><small class="hs-when">🕒 ' + esc(b.when) + '</small></span></button>' +
+          (b.fixed ? '<small class="faint tblock__fixed">Arriba</small>' :
+            UI.iconBtn('up', 'Subir ' + b.label, { act: 'tbMove', which: which, id: b.id, dir: '-1' }, { size: 18 }).replace('<button', '<button' + (first ? ' disabled' : '')) +
+            UI.iconBtn('down', 'Bajar ' + b.label, { act: 'tbMove', which: which, id: b.id, dir: '1' }, { size: 18 }).replace('<button', '<button' + (last ? ' disabled' : ''))) + '</div>' +
+          (b.setting && b.on ? whenChips(b.setting) : '') + '</div>';
+      }).join('') + '</div>';
+      html += '<small class="faint">El punto (·) marca la opción de serie. Las horas del diario y de «Mañana» valen para el Resumen y el Modo viaje.</small>';
+      html += '<div class="row row--wrap">' + UI.btn('Restablecer', { size: 'sm', variant: 'ghost', icon: 'refresh', data: { act: 'tbReset', which: which } }) +
+        UI.btn('Probar a otra hora', { size: 'sm', variant: 'ghost', icon: 'clock', data: { act: 'go', to: 'settings' } }) + '</div>';
+    }
+    return { html: html };
+  };
+  A.homeSetupTab = (el) => { JT.uiState.homeSetupTab = el.dataset.value; JT.app.render(); };
 
   /** «Para comunicarte» en el Modo viaje: tus frases ♥ a un toque y, si tienes, tus alergias. */
   /* Frases que suelen hacer falta según el tipo de plan (se buscan por su japonés entre tus frases). */

@@ -24,7 +24,7 @@ JT.app = (function () {
     [/^transport$/, 'transport', 'home'], [/^notes$/, 'notes', 'home'], [/^checklist$/, 'checklist', 'home'], [/^info$/, 'info', 'home'],
     [/^phrases$/, 'phrases', 'home'], [/^documents$/, 'documents', 'home'], [/^search$/, 'search', 'home'], [/^settings$/, 'settings', 'home'],
     [/^ready$/, 'ready', 'home'], [/^diary$/, 'diary', 'home'], [/^gifts$/, 'gifts', 'home'], [/^learn$/, 'learn', 'home'], [/^summary$/, 'summary', 'home'], [/^book$/, 'book', 'home'], [/^missing$/, 'missing', 'home'],
-    [/^convert$/, 'convert', 'home']
+    [/^convert$/, 'convert', 'home'], [/^inicio$/, 'inicio', 'home']
   ];
 
   let main, lastPath = null, pending = false;
@@ -266,7 +266,7 @@ JT.app = (function () {
   function onTabTouchStart(ev) {
     tabSwipe = null;
     if (ev.touches.length !== 1 || !currentTabRoot() || document.querySelector('.sheet-wrap, .showcase')) return;
-    if (ev.target.closest('.chips--scroll, .swipe, [data-swipe], input, textarea, select, .strip, .conv, .catstack, .qexp__list')) return;
+    if (ev.target.closest('.chips--scroll, .swipe, [data-swipe], input, textarea, select, .strip, .conv, .catstack')) return;
     tabSwipe = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now() };
   }
   function onTabTouchEnd(ev) {

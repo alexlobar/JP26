@@ -11,8 +11,8 @@ JT.utils = (function () {
 
   /* Tiene que coincidir con CACHE en sw.js y con data-build en index.html.
      BUILD_DATE es la fecha de esta versión (se ve en Ajustes → Esta instalación). */
-  const VERSION = '1.24.0';
-  const BUILD_DATE = '2026-11-28';
+  const VERSION = '1.25.0';
+  const BUILD_DATE = '2026-11-29';
 
   /* ── Texto y DOM ──────────────────────────────────────────── */
 
