@@ -142,7 +142,8 @@
     if (!sel) html += refundsSection();
     // Reparto de un vistazo (barra de colores) y, debajo, cada categoría con su color y su %.
     const catTotal = byCat.reduce((a, x) => a + x[1], 0);
-    html += UI.section('Por categoría', UI.card('<div class="stack">' + C.catStack(list) +
+    html += topFive(list, sel ? selName : '');
+    html += UI.section('Por categoría', UI.card('<div class="stack">' + donut(byCat, catTotal, main) +
       UI.bars(byCat.map((x) => ({ label: D.EXPENSE[x[0]][0], emoji: D.EXPENSE[x[0]][1], value: x[1], color: C.catColor(x[0]),
         display: U.money(x[1], main) + ' · ' + C.pctText(x[1], catTotal), data: { act: 'expFilter', k: 'category', v: x[0] } }))) + '</div>'), '<small class="faint">Toca una para ver sus gastos</small>');
     // Cómo has pagado: efectivo, tarjeta, Suica… (el total es el mismo; esto es sólo el reparto).
@@ -165,20 +166,47 @@
     return html;
   }
 
+  /* ── Gráfico circular de categorías: cada porción se toca para ver sus gastos; en el centro, el total ── */
+  function donut(byCat, total, main) {
+    if (!total || !byCat.length) return '';
+    let acc = 0;
+    const segs = byCat.map(function (x) {
+      const pct = (x[1] / total) * 100, off = 25 - acc; // empieza arriba (las 12) y va en el sentido del reloj
+      acc += pct;
+      return '<circle class="donut__seg" cx="21" cy="21" r="15.9155" fill="none" stroke-width="6.5" style="stroke:' + C.catColor(x[0]) + '" stroke-dasharray="' + Math.max(0, pct - 0.4).toFixed(2) + ' ' + (100 - Math.max(0, pct - 0.4)).toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" data-act="expFilter" data-k="category" data-v="' + esc(x[0]) + '"><title>' + esc(D.EXPENSE[x[0]][0] + ' · ' + C.pctText(x[1], total)) + '</title></circle>';
+    }).join('');
+    const top = byCat.slice(0, 4);
+    return '<div class="donut"><div class="donut__chart"><svg viewBox="0 0 42 42" role="img" aria-label="Gasto por categoría">' + segs + '</svg>' +
+      '<span class="donut__c"><small class="muted">Total</small><strong class="mono" data-noeur>' + U.money(total, main) + '</strong></span></div>' +
+      '<div class="donut__legend">' + top.map((x) => '<button type="button" class="donut__li" data-act="expFilter" data-k="category" data-v="' + esc(x[0]) + '"><i style="background:' + C.catColor(x[0]) + '"></i><span class="grow">' + D.EXPENSE[x[0]][1] + ' ' + esc(D.EXPENSE[x[0]][0]) + '</span><b>' + C.pctText(x[1], total) + '</b></button>').join('') +
+      (byCat.length > 4 ? '<small class="faint">y ' + (byCat.length - 4) + ' más abajo</small>' : '') + '</div></div>';
+  }
+
+  /* ── Los 5 gastos más caros (del viaje o de la ciudad elegida); se tocan para abrirlos ── */
+  function topFive(list, selName) {
+    const main = S.get().trip.mainCurrency, rates = SV.rates(), s = S.get();
+    const top = list.map((e) => ({ e: e, v: U.convert(e.amount, e.currency, main, rates) })).filter((x) => x.v !== null).sort((a, b) => b.v - a.v).slice(0, 5);
+    if (top.length < 3) return '';
+    return UI.section('Los 5 más caros' + (selName ? ' · ' + selName : ''), UI.card(top.map(function (x, i) {
+      const e = x.e, c = D.EXPENSE[e.category] || ['Gasto', '•'], city = e.cityId && s.cities[e.cityId];
+      return '<button type="button" class="top5" data-act="editExpense" data-id="' + e.id + '"><span class="top5__n">' + (i + 1) + '</span><span class="top5__e" style="--cc:' + C.catColor(e.category) + '" aria-hidden="true">' + c[1] + '</span>' +
+        '<span class="grow"><strong class="block">' + esc(e.description || c[0]) + '</strong><small class="muted">' + esc([U.fmtShort(e.date), c[0], city ? city.name : ''].filter(Boolean).join(' · ')) + '</small></span><strong class="mono">' + U.money(e.amount, e.currency) + '</strong></button>';
+    }).join(''), { cls: 'card--list' }));
+  }
+
   /* ── Por persona: lo que le corresponde a cada uno (su parte) y lo que ha pagado ── */
   function personSection(list, selName) {
     const s = S.get(), main = s.trip.mainCurrency, people = Object.values(s.travelers).sort((a, b) => a.createdAt - b.createdAt);
     if (people.length < 2 || !list.length) return '';
-    const rows = people.map((p) => Object.assign({ p: p }, personSums(list, p.id)));
-    const sumShare = rows.reduce((a, r) => a + r.share.total, 0), loose = list.filter((e) => !partsOf(e).length);
-    return UI.section('Por persona' + (selName ? ' · ' + selName : ''), UI.card(rows.map(function (r) {
-      const p = r.p, diff = r.paid.total - r.share.total;
-      return '<div class="prow card--tap" role="button" tabindex="0" data-act="expFilter" data-k="person" data-v="' + p.id + '" style="--pc:' + esc(p.color || 'var(--accent)') + '">' +
-        '<div class="row"><span class="avatar" style="background:' + esc(p.color) + '" aria-hidden="true">' + esc(p.name.charAt(0).toUpperCase()) + '</span><strong class="grow">' + esc(p.name) + (p.isMe ? ' (tú)' : '') + '</strong><strong class="mono prow__v">' + esc(r.share.text) + '</strong></div>' +
-        '<div class="bars__track"><div class="bars__fill" style="width:' + (sumShare ? (r.share.total / sumShare) * 100 : 0) + '%;background:' + esc(p.color || 'var(--accent)') + '"></div></div>' +
-        '<small class="muted">' + (p.isMe ? 'Te corresponde' : 'Le corresponde') + ' ' + C.pctText(r.share.total, sumShare) + (p.isMe ? ' · has pagado ' : ' · ha pagado ') + U.money(r.paid.total, main) + (Math.abs(diff) > 0.5 ? (diff > 0 ? (p.isMe ? ' (adelantaste ' : ' (adelantó ') + U.money(diff, main) + ')' : (p.isMe ? ' (te adelantaron ' : ' (le adelantaron ') + U.money(-diff, main) + ')') : '') + '</small></div>';
-    }).join('') + (loose.length ? '<small class="warn">' + loose.length + (loose.length === 1 ? ' gasto sin indicar quién pagó: no cuenta' : ' gastos sin indicar quién pagó: no cuentan') + ' para nadie (' + C.moneySum(loose).text + ').</small>' : ''), { cls: 'stack' }),
-      '<small class="faint">toca para ver sus gastos</small>');
+    const loose = list.filter((e) => !e.paidById || !s.travelers[e.paidById]);
+    return UI.section('Por persona' + (selName ? ' · ' + selName : ''), pbLegend() + people.map(function (p) {
+      const n = personNums(list, p.id), diff = n.paid - n.share;
+      return '<div class="card prow stack-sm" style="--pc:' + esc(p.color || 'var(--accent)') + '"><div class="row"><span class="avatar" style="background:' + esc(p.color) + '" aria-hidden="true">' + esc(p.name.charAt(0).toUpperCase()) + '</span><strong class="grow">' + esc(p.name) + (p.isMe ? ' (tú)' : '') + '</strong>' +
+        (Math.abs(diff) > 0.5 ? '<span class="pill pill--' + (diff > 0 ? 'success">' + (p.isMe ? 'adelantaste ' : 'adelantó ') + U.money(diff, main) : 'accent">' + (p.isMe ? 'te adelantaron ' : 'le adelantaron ') + U.money(-diff, main)) + '</span>' : '<span class="pill pill--neutral">en paz</span>') + '</div>' +
+        personBreak(p, list) +
+        '<div class="row row--end row--wrap">' + UI.btn(p.isMe ? 'Lo que te toca' : 'Lo que le toca', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'person', v: p.id } }) + UI.btn(p.isMe ? 'Lo que pagaste' : 'Lo que pagó', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'paidById', v: p.id } }) + '</div></div>';
+    }).join('') + (loose.length ? '<small class="warn">' + loose.length + (loose.length === 1 ? ' gasto sin indicar quién pagó: no cuenta' : ' gastos sin indicar quién pagó: no cuentan') + ' para nadie (' + C.moneySum(loose).text + ').</small>' : ''),
+      '<small class="faint">sin contar pagos entre vosotros</small>');
   }
 
   /* ── Antes, durante y después del viaje ── */
@@ -422,18 +450,52 @@
     const paid = list.filter((e) => e.paidById === id);
     return { share: C.moneySum(sh), paid: C.moneySum(paid), nShare: sh.length, nPaid: paid.length };
   }
-  /** Bloque de la persona filtrada: lo que ha pagado, lo que le corresponde y la diferencia. */
+  /** Cuentas de una persona en una lista de gastos, en la moneda principal:
+      paid = todo lo que pagó · own = de eso, lo suyo · forOthers = lo que pagó por los demás
+      share = lo que le corresponde · byOthers = lo suyo que pagaron otros. */
+  function personNums(list, id) {
+    const main = S.get().trip.mainCurrency, rates = SV.rates(), cv = (v, c) => U.convert(v, c || main, main, rates) || 0;
+    let paid = 0, own = 0, share = 0, nPaid = 0, nShare = 0;
+    const s = S.get();
+    list.forEach(function (e) {
+      if (!e.paidById || !s.travelers[e.paidById]) return; // como en Reparto: sin «quién pagó» no cuenta para nadie
+      const sh = shareOf(e, id);
+      if (e.paidById === id) { paid += cv(e.amount, e.currency); own += cv(sh, e.currency); nPaid++; }
+      if (sh) { share += cv(sh, e.currency); nShare++; }
+    });
+    return { paid: paid, own: own, forOthers: paid - own, share: share, byOthers: share - own, nPaid: nPaid, nShare: nShare };
+  }
+  C.personNums = personNums;
+  /* Desglose de una persona en dos columnas, siempre con los mismos colores:
+     azul = lo que ha PAGADO (lo suyo + por los demás) · ámbar = lo que le CORRESPONDE (lo pagó él/ella + se lo pagaron otros). */
+  function personBreak(p, list) {
+    const main = S.get().trip.mainCurrency, n = personNums(list, p.id), me = p.isMe;
+    const pct = (v, t) => (t > 0 ? Math.max(0, Math.min(100, (v / t) * 100)) : 0);
+    const line = (cls, label, v) => '<div class="pbreak__line"><span><i class="pbreak__dot ' + cls + '"></i>' + label + '</span><b class="mono">' + U.money(v, main) + '</b></div>';
+    const col = (kind, icon, title, total, sub, a, b, la, lb) => '<div class="pbreak__col pbreak--' + kind + '"><small class="pbreak__lbl">' + icon + ' ' + title + '</small><strong class="pbreak__v mono">' + U.money(total, main) + '</strong>' +
+      '<small class="faint pbreak__n">' + sub + '</small><div class="pbreak__bar"><i class="is-own" style="width:' + pct(a, total) + '%"></i><i class="is-other" style="width:' + pct(b, total) + '%"></i></div>' +
+      line('is-own', la, a) + line('is-other', lb, b) + '</div>';
+    return '<div class="pbreak">' +
+      col('paid', '💳', me ? 'Has pagado' : 'Ha pagado', n.paid, n.nPaid + (n.nPaid === 1 ? ' gasto' : ' gastos'), n.own, n.forOthers, me ? 'Lo tuyo' : 'Lo suyo', 'Por los demás') +
+      col('share', '🧾', me ? 'Te corresponde' : 'Le corresponde', n.share, n.nShare + (n.nShare === 1 ? ' gasto' : ' gastos') + ' con parte', n.own, n.byOthers, me ? 'Lo pagaste tú' : 'Lo pagó ' + (p.name.length > 9 ? 'él/ella' : p.name), me ? 'Te lo pagaron' : 'Se lo pagaron') +
+      '</div>';
+  }
+  C.personBreak = personBreak;
+  /** Leyenda de colores del desglose (azul = pagado, ámbar = le corresponde; barra llena = lo suyo, clara = de los demás). */
+  const pbLegend = () => '<div class="pblegend"><span><i class="pbreak__dot is-paid"></i>💳 Pagado: lo que salió de su bolsillo</span><span><i class="pbreak__dot is-share"></i>🧾 Le corresponde: su parte de los gastos</span><span class="faint">Color fuerte: lo suyo · claro: lo de los demás</span></div>';
+  C.pbLegend = pbLegend;
+  /** Bloque de la persona filtrada en la lista: su desglose con lo que hay en pantalla. */
   function personBlock(list, id, viaPaid) {
     const s = S.get(), p = s.travelers[id], main = s.trip.mainCurrency;
     if (!p) return '';
-    const r = personSums(list, id), diff = r.paid.total - r.share.total, me = p.isMe;
-    return '<div class="pblock" style="--pc:' + esc(p.color || 'var(--accent)') + '"><div class="pblock__head"><span class="avatar" style="background:' + esc(p.color) + '" aria-hidden="true">' + esc(p.name.charAt(0).toUpperCase()) + '</span><strong class="grow">' + esc(p.name) + (me ? ' (tú)' : '') + '</strong></div>' +
-      '<div class="stats">' + UI.stat(me ? 'Te corresponde' : 'Le corresponde', r.share.text, r.nShare + (r.nShare === 1 ? ' gasto' : ' gastos') + ' con su parte', true) +
-      UI.stat(me ? 'Has pagado' : 'Ha pagado', r.paid.text, r.nPaid + (r.nPaid === 1 ? ' gasto' : ' gastos')) + '</div>' +
-      (Math.abs(diff) > 0.5 ? '<small class="muted">' + (diff > 0 ? (me ? 'Has adelantado ' : esc(p.name) + ' ha adelantado ') + U.money(diff, main) + ' de la parte de otros' : (me ? 'Te han adelantado ' : 'A ' + esc(p.name) + ' le han adelantado ') + U.money(-diff, main) + (me ? ' de tu parte' : ' de su parte')) + ' en estos gastos.</small>' : '') +
+    const n = personNums(list, id), diff = n.paid - n.share, me = p.isMe;
+    return '<div class="pblock" style="--pc:' + esc(p.color || 'var(--accent)') + '"><div class="pblock__head"><span class="avatar" style="background:' + esc(p.color) + '" aria-hidden="true">' + esc(p.name.charAt(0).toUpperCase()) + '</span><strong class="grow">' + esc(p.name) + (me ? ' (tú)' : '') + '</strong><small class="muted">en estos gastos</small></div>' +
+      personBreak(p, list) +
+      (Math.abs(diff) > 0.5 ? '<small class="pblock__diff">' + (diff > 0 ? (me ? 'Has adelantado ' : esc(p.name) + ' ha adelantado ') + '<b>' + U.money(diff, main) + '</b> a los demás' : (me ? 'Los demás te han adelantado ' : 'Los demás le han adelantado a ' + esc(p.name) + ' ') + '<b>' + U.money(-diff, main) + '</b>') + '</small>' : '') +
       (viaPaid ? UI.btn('Ver todo lo que ' + (me ? 'te' : 'le') + ' toca (también lo que pagó otro)', { size: 'sm', variant: 'ghost', icon: 'users', data: { act: 'expFilter', k: 'person', v: id } }) : '') + '</div>';
   }
 
+  const markToday = (yes, h) => (yes ? h.replace('<section class="section">', '<section class="section sec--today">') : h);
   function expenseList(list) {
     const main = S.get().trip.mainCurrency, rates = SV.rates(), groups = {};
     const f = filtersOf(), keys = Object.keys(f).filter((k) => f[k] !== undefined && k !== 'q'), nAll = list.length;
@@ -452,10 +514,12 @@
       if (person) head += personBlock(list, person, !f.person);
     }
     list.forEach((e) => (groups[e.date] = (groups[e.date] || []).concat(e)));
-    return head + Object.keys(groups).sort().reverse().map((date) => UI.section(U.fmtDay(date),
+    // Hoy: cabecera en color y fija arriba mientras bajas por los gastos de hoy.
+    const today = S.today().now.date;
+    return head + Object.keys(groups).sort().reverse().map((date) => markToday(date === today, UI.section((date === today ? 'Hoy · ' : '') + U.fmtDay(date),
       groups[date].map(function (e) { const v = e.currency !== main ? U.convert(e.amount, e.currency, main, rates) : null; return C.expenseRow(e, v !== null ? '≈ ' + U.money(v, main) : '', { person: person }); }).join(''),
       person ? '<small class="muted mono" data-noeur>' + esc((S.get().travelers[person].isMe ? 'tu parte ' : 'su parte ') + personSums(groups[date], person).share.text) + ' · de ' + C.moneySum(groups[date]).text + '</small>'
-        : '<small class="muted mono">' + C.moneySum(groups[date]).text + '</small>')).join('') +
+        : '<small class="muted mono">' + C.moneySum(groups[date]).text + '</small>'))).join('') +
       '<p class="faint small center">Desliza un gasto a la izquierda para duplicarlo o eliminarlo.</p>';
   }
 
@@ -475,15 +539,17 @@
       UI.btn('Saldado', { icon: 'check', size: 'sm', data: { act: 'settle', from: x.from, to: x.to, amount: round(x.amount) } }) + '</div></div>').join('')
       : UI.card('<p class="success"><strong>Todo cuadrado 🎉</strong></p><small class="muted">Nadie debe nada a nadie.</small>', { cls: 'stack-sm' })),
       UI.btn('Apuntar un pago', { icon: 'plus', size: 'sm', variant: 'ghost', data: { act: 'settle' } }));
-    // 2) Cada persona: lo que ha pagado, lo que le corresponde, los pagos entre vosotros y cómo queda.
-    html += UI.section('Cada uno', r.list.map(function (b) {
-      const st = b.balance > 0.5 ? 'le deben' : b.balance < -0.5 ? 'debe' : 'en paz';
+    html += UI.btn('Enviar las cuentas', { icon: 'share', variant: 'secondary', block: true, data: { act: 'sendAccounts' } });
+    // 2) Cada persona: lo que ha pagado (lo suyo y por los demás), lo que le corresponde, los pagos entre vosotros y cómo queda.
+    html += UI.section('Cada uno', pbLegend() + r.list.map(function (b) {
+      const p = tr(b.id), me = p.isMe, st = b.balance > 0.5 ? (me ? 'te deben' : 'le deben') : b.balance < -0.5 ? (me ? 'debes' : 'debe') : 'en paz';
       const line = (label, v, cls) => '<div class="row row--between bal__line"><span class="muted">' + label + '</span><span class="mono ' + (cls || '') + '">' + v + '</span></div>';
-      return '<div class="card bal stack-sm"><div class="row row--between">' + who(b.id) + '<span class="pill pill--' + (b.balance > 0.5 ? 'success' : b.balance < -0.5 ? 'accent' : 'neutral') + '">' + st + '</span></div>' +
-        line('Ha pagado', U.money(b.paid, main)) + line('Le corresponde (su parte)', U.money(b.share, main)) +
+      return '<div class="card bal stack-sm" style="--pc:' + esc(p.color || 'var(--accent)') + '"><div class="row row--between">' + who(b.id) + '<span class="pill pill--' + (b.balance > 0.5 ? 'success' : b.balance < -0.5 ? 'accent' : 'neutral') + '">' + st + '</span></div>' +
+        personBreak(Object.assign({ id: b.id }, p), list) +
+        line(me ? 'Pagado − te corresponde' : 'Pagado − le corresponde', (b.paid - b.share >= 0 ? '+' : '−') + U.money(Math.abs(b.paid - b.share), main)) +
         (b.sent ? line('Pagos hechos a otros', '+' + U.money(b.sent, main)) : '') + (b.got ? line('Pagos recibidos', '−' + U.money(b.got, main)) : '') +
-        '<div class="row row--between bal__total"><strong>' + (b.balance > 0.5 ? 'Le deben' : b.balance < -0.5 ? 'Debe' : 'Saldo') + '</strong><strong class="mono ' + (b.balance > 0.5 ? 'success' : b.balance < -0.5 ? 'accent' : 'muted') + '">' + U.money(Math.abs(round(b.balance)), main) + '</strong></div>' +
-        '<div class="row row--end row--wrap">' + UI.btn('Lo que le toca', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'person', v: b.id } }) + UI.btn('Lo que pagó', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'paidById', v: b.id } }) + '</div></div>';
+        '<div class="row row--between bal__total"><strong>' + (b.balance > 0.5 ? (me ? 'Te deben' : 'Le deben') : b.balance < -0.5 ? (me ? 'Debes' : 'Debe') : 'Saldo') + '</strong><strong class="mono ' + (b.balance > 0.5 ? 'success' : b.balance < -0.5 ? 'accent' : 'muted') + '">' + U.money(Math.abs(round(b.balance)), main) + '</strong></div>' +
+        '<div class="row row--end row--wrap">' + UI.btn(me ? 'Lo que te toca' : 'Lo que le toca', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'person', v: b.id } }) + UI.btn(me ? 'Lo que pagaste' : 'Lo que pagó', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'paidById', v: b.id } }) + '</div></div>';
     }).join(''));
     // 3) Pagos entre vosotros (deudas saldadas): tocar para corregir o borrar.
     if (setts.length) html += UI.section('Pagos entre vosotros', UI.card(setts.map((x) => '<button type="button" class="suica__row" data-act="editSettle" data-id="' + x.id + '"><span class="mono faint">' + U.fmtShort(x.date) + '</span><span class="grow">' + esc(tr(x.fromId).name) + ' → ' + esc(tr(x.toId).name) + (x.method === 'cash' ? ' · 💴' : x.method === 'transfer' ? ' · 📱' : '') + (x.note ? '<small class="muted block">' + esc(x.note) + '</small>' : '') + '</span><strong class="mono">' + U.money(x.amount, x.currency || main) + '</strong></button>').join(''), { cls: 'card--list' }));
@@ -545,9 +611,41 @@
     S.create('expenses', e);
     UI.toast('Gasto duplicado');
   };
-  A.delExpense = async function (el) {
+  /** Borra sin preguntar y deja unos segundos «Deshacer» (vuelve igual: mismo id, misma fecha de creación). */
+  function removeExpenseUndo(e) {
+    const copy = Object.assign({}, e);
+    S.remove('expenses', e.id);
+    UI.toast('Gasto eliminado: ' + (e.description || (D.EXPENSE[e.category] || ['gasto'])[0]) + ' · ' + U.money(e.amount, e.currency), {
+      label: 'Deshacer', run: function () { S.create('expenses', copy); S.update('expenses', copy.id, { createdAt: copy.createdAt }); UI.toast('Gasto recuperado'); }
+    });
+  }
+  C.removeExpenseUndo = removeExpenseUndo;
+  A.delExpense = function (el) {
     const e = S.get().expenses[el.dataset.id];
-    if (e && (await UI.confirm('¿Eliminar gasto?', e.description || ''))) S.remove('expenses', e.id);
+    if (e) removeExpenseUndo(e);
+  };
+
+  /* ── Enviar las cuentas (WhatsApp, Telegram…): cuánto ha pagado cada uno, lo suyo, lo que le toca y quién debe a quién ── */
+  A.sendAccounts = async function () {
+    const s = S.get(), main = s.trip.mainCurrency, rates = SV.rates(), ids = Object.keys(s.travelers), all = Object.values(s.expenses);
+    const toMain = (amount, cur) => U.convert(amount, cur || main, main, rates);
+    const m = (v) => U.money(v, main) + (main !== 'EUR' && C.eurOf(v, main) ? ' (' + C.eurOf(v, main) + ')' : '');
+    const setts = Object.values(s.settlements || {});
+    const r = L.balances(all, ids, (e) => toMain(e.amount, e.currency), setts.map((x) => ({ fromId: x.fromId, toId: x.toId, value: toMain(x.amount, x.currency) })));
+    const name = (id) => (s.travelers[id] || { name: '?' }).name;
+    const lines = ['💴 Cuentas de «' + s.trip.name + '» · ' + U.fmtShort(S.today().now.date), '', 'Total del viaje: ' + m(C.moneySum(all).total), ''];
+    Object.values(s.travelers).sort((a, b) => a.createdAt - b.createdAt).forEach(function (p) {
+      const n = personNums(all, p.id);
+      lines.push('👤 ' + p.name);
+      lines.push('  Ha pagado: ' + m(n.paid) + (n.forOthers > 0.5 ? ' (lo suyo ' + U.money(n.own, main) + ' + por los demás ' + U.money(n.forOthers, main) + ')' : ''));
+      lines.push('  Le corresponde: ' + m(n.share) + (n.byOthers > 0.5 ? ' (le pagaron otros ' + U.money(n.byOthers, main) + ')' : ''));
+    });
+    lines.push('');
+    if (r.transfers.length) { lines.push('Para quedar en paz:'); r.transfers.forEach((x) => lines.push('  ➡️ ' + name(x.from) + ' paga a ' + name(x.to) + ' ' + m(Math.round(x.amount)))); }
+    else lines.push('✅ Todo cuadrado: nadie debe nada.');
+    if (setts.length) { lines.push('', 'Ya pagado entre vosotros:'); setts.sort((a, b) => a.date.localeCompare(b.date)).forEach((x) => lines.push('  ' + U.fmtShort(x.date) + ' · ' + name(x.fromId) + ' → ' + name(x.toId) + ' ' + U.money(x.amount, x.currency || main))); }
+    const res = await SV.share(lines.join('\n'), 'Cuentas del viaje');
+    if (res === 'copied') UI.toast('Cuentas copiadas: pégalas en WhatsApp');
   };
 
   /* ── Formulario: importe → categoría → guardar; lo demás plegado ── */
@@ -574,7 +672,7 @@
       UI.field('Pagado con', UI.chips('paymentMethod', D.options(D.PAYMENT), e.paymentMethod, { allowNone: true, noneLabel: '—' }), { optional: true, hint: ' ', hintId: 'suicaHint' }) +
       UI.field('Descripción', UI.input('description', e.description || '', { placeholder: 'p.ej. Cena ramen' }), { optional: true }) +
       UI.chipsMulti('taxFree', [{ value: '1', label: '🛍️ Compra tax free' }], e.taxFree ? ['1'] : []) +
-      UI.details('Más detalles',
+      UI.moreFields(
         UI.field('Fecha', UI.input('date', e.date, { type: 'date' })) +
         UI.field('Ciudad', UI.chips('cityId', C.cityOptions(), e.cityId, { allowNone: true, noneLabel: 'Sin ciudad' }), { optional: true }) +
         UI.field('Lugar', UI.input('placeName', e.placeName || ''), { optional: true }) +
@@ -614,7 +712,7 @@
         form.addEventListener('change', updateConv);
         updateConv();
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar gasto?')) { S.remove('expenses', ex.id); close(); } });
+        if (del) del.addEventListener('click', () => { close(); removeExpenseUndo(ex); });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error'), amount = U.parseAmount(f.amount);
@@ -625,6 +723,7 @@
           const data = { amount: amount, currency: f.currency, category: f.category, description: f.description || undefined, date: f.date || e.date, cityId: f.cityId || undefined,
             placeName: f.placeName || undefined, paymentMethod: f.paymentMethod || undefined, paidById: paid, splitWithIds: splitIds.length ? splitIds : paid ? [paid] : [], notes: f.notes || undefined, taxFree: f.taxFree ? true : undefined, activityId: e.activityId, reservationId: e.reservationId, transportId: e.transportId, giftId: e.giftId };
           if (ex) S.update('expenses', ex.id, data); else S.create('expenses', data);
+          UI.savedFx(U.money(amount, f.currency));
           UI.toast('Gasto de ' + U.money(amount, f.currency) + ' guardado');
           close();
         });
@@ -710,7 +809,7 @@
   /** Una tarjeta con aspecto de tarjeta: la Suica en verde con su chip y el efectivo como un billete. */
   function walletTile(x) {
     const neg = x.balance < 0, low = !neg && x.balance < x.cfg.low;
-    return '<button type="button" class="wcard wcard--' + x.w + '" data-act="wallet" data-w="' + x.w + '" aria-label="' + esc(x.name + ': ' + U.money(x.balance, 'JPY')) + '">' +
+    return '<button type="button" class="wcard wcard--' + x.w + (neg ? ' is-neg' : low ? ' is-low' : '') + '" data-act="wallet" data-w="' + x.w + '" aria-label="' + esc(x.name + ': ' + U.money(x.balance, 'JPY')) + '">' +
       '<span class="wcard__top"><span class="wcard__name">' + esc(x.name) + '</span>' + (x.w === 'ic' ? '<span class="wcard__chip" aria-hidden="true"></span>' : '<span class="wcard__yen" aria-hidden="true">¥</span>') + '</span>' +
       '<span class="wcard__bal mono">' + U.money(x.balance, 'JPY') + '</span>' +
       '<span class="wcard__sub">' + (neg ? '⚠ Revisa el saldo' : low ? '⚠ Saldo bajo' : 'Ver movimientos') + '</span></button>';
@@ -722,7 +821,8 @@
   }
 
   /** «Cartera» (Gastos y Modo viaje): Suica y efectivo lado a lado, avisos y accesos. */
-  function walletCard() {
+  function walletCard(o) {
+    o = o || {};
     const ic = walletInfo('ic'), cash = walletInfo('cash'), t = S.today();
     if (!ic.active && !cash.active) return UI.banner('neutral', 'wallet', '¿Pagas con Suica o en efectivo?', 'Apunta lo que llevas y verás cuánto te queda en cada uno.', { data: { act: 'walletIn', w: 'ic' } });
     const daysLeft = t.phase === 'during' ? t.totalDays - t.dayNumber : null;
@@ -730,7 +830,7 @@
     if (ic.active && ic.balance < 0) notes.push('<small class="accent">' + esc(ic.name) + ': has apuntado más pagos que cargas. Añade la recarga que falta o ajusta al saldo real.</small>');
     if (cash.active && cash.balance < 0) notes.push('<small class="accent">Efectivo: has apuntado más pagos que dinero. Añade lo que sacaste o ajusta al real.</small>');
     if (ic.welcome && daysLeft !== null && daysLeft <= 2 && ic.balance > 0) notes.push('<small class="warn">Te vas ' + (daysLeft === 0 ? 'hoy' : daysLeft === 1 ? 'mañana' : 'en 2 días') + ': el saldo de la Welcome Suica no se devuelve. Gástalo en konbinis o máquinas.</small>');
-    return UI.section('Cartera', '<div class="stack-sm"><div class="wallets">' + (ic.active ? walletTile(ic) : addTile('ic')) + (cash.active ? walletTile(cash) : addTile('cash')) + '</div>' + notes.join('') +
+    return UI.section('Cartera', '<div class="stack-sm"><div class="wallets' + (o.big ? ' wallets--big' : '') + '">' + (ic.active ? walletTile(ic) : addTile('ic')) + (cash.active ? walletTile(cash) : addTile('cash')) + '</div>' + notes.join('') +
       '<div class="row row--wrap">' + (ic.active ? UI.btn('Gasto con Suica', { icon: 'card', size: 'sm', variant: 'secondary', data: { act: 'newExpense', pay: 'ic' } }) + UI.btn('Recargar', { icon: 'plus', size: 'sm', variant: 'ghost', data: { act: 'walletIn', w: 'ic' } }) : '') +
       (cash.active ? UI.btn('Cajero', { icon: 'cash', size: 'sm', variant: 'ghost', data: { act: 'walletIn', w: 'cash' } }) : '') + '</div></div>',
       SV.rates() ? UI.btn(S.get().settings.moneyView === 'eur' ? '€ → ¥' : '¥ → €', { size: 'sm', variant: 'ghost', data: { act: 'moneyToggle' } }) : '');

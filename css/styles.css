@@ -791,8 +791,9 @@ body[data-view="expenses"] .filter-on strong { font-size: 16px; }
 :root[data-contrast="high"] { --muted: #2E2E33; --faint: #4D4D52; --border: #A8A296; --surface-2: #E4DFD5; }
 :root[data-contrast="high"] body { font-weight: 500; }
 :root[data-contrast="high"] .card, :root[data-contrast="high"] .tile, :root[data-contrast="high"] .fold, :root[data-contrast="high"] .quick__btn { border-width: 2px; }
-:root[data-contrast="high"][data-theme="dark"], :root[data-contrast="high"][data-theme="black"] { --muted: #E2E2E6; --faint: #C4C4CA; --border: #5C5C64; }
-@media (prefers-color-scheme: dark) { :root[data-contrast="high"]:not([data-theme="light"]) { --muted: #E2E2E6; --faint: #C4C4CA; --border: #5C5C64; } }
+:root[data-contrast="high"][data-theme="dark"], :root[data-contrast="high"][data-theme="black"] { --muted: #E2E2E6; --faint: #C4C4CA; --border: #5C5C64; --surface-2: #2E2E33; }
+:root[data-contrast="high"][data-theme="black"] { --surface-2: #222226; }
+@media (prefers-color-scheme: dark) { :root[data-contrast="high"]:not([data-theme="light"]) { --muted: #E2E2E6; --faint: #C4C4CA; --border: #5C5C64; --surface-2: #2E2E33; } :root[data-contrast="high"][data-theme="black"] { --surface-2: #222226; } }
 /* Elegir tipo con buscador */
 .tpick { display: flex; flex-direction: column; gap: 8px; }
 .tpick__search .input { height: 38px; font-size: 14px; }
@@ -1078,3 +1079,94 @@ body[data-view="emergency"] .fab, body[data-view="settings"] .fab, body[data-vie
 .exp__mine b > .eur { display: inline; margin-left: 4px; }
 body[data-view="inicio"] .fab { display: none; }
 .forecast > .grow { flex-basis: 100%; }
+
+/* ── v1.26.0 ── */
+/* «Más detalles» de los formularios: siempre abierto, separado con un título pequeño */
+.morefields { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.morefields__t { font-size: 12.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+/* Desglose por persona: azul = ha pagado (lo suyo + por los demás) · ámbar = le corresponde (lo pagó él/ella + se lo pagaron) */
+.pbreak { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pbreak__col { --k: var(--t-blue); display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 10px 8px; border-radius: 12px; background: color-mix(in srgb, var(--k) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--k) 25%, transparent); }
+.pbreak--share { --k: var(--t-amber); }
+.pbreak__lbl { font-size: 12px !important; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: var(--k); }
+.pbreak__v { font-size: 19px; font-weight: 800; line-height: 1.15; color: var(--text); }
+.pbreak__v > .eur { display: block; margin: 1px 0 0; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.pbreak__n { font-size: 11.5px !important; }
+.pbreak__bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: var(--surface-2); margin: 2px 0; }
+.pbreak__bar i { display: block; height: 100%; }
+.pbreak__bar .is-own { background: var(--k); }
+.pbreak__bar .is-other { background: color-mix(in srgb, var(--k) 38%, transparent); }
+.pbreak__line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.pbreak__line span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.pbreak__line b { color: var(--text); font-weight: 700; white-space: nowrap; }
+.pbreak__line .eur { display: none; }
+.pbreak__dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.pbreak__col .pbreak__dot.is-own { background: var(--k); }
+.pbreak__col .pbreak__dot.is-other { background: color-mix(in srgb, var(--k) 38%, transparent); }
+.pbreak__dot.is-paid { background: var(--t-blue); }
+.pbreak__dot.is-share { background: var(--t-amber); }
+.pblegend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.pblegend span { display: inline-flex; align-items: center; gap: 6px; }
+.prow { border-left: 5px solid var(--pc); }
+.bal { border-left: 5px solid var(--pc); }
+.pblock__diff { font-size: 13px; color: var(--muted); }
+.pblock__diff b { color: var(--text); }
+@media (max-width: 360px) { .pbreak { grid-template-columns: 1fr; } }
+/* En columnas estrechas: la etiqueta no se parte; si no cabe, el importe baja debajo, alineado a la derecha */
+.pbreak__line { flex-wrap: wrap; row-gap: 0; }
+.pbreak__line span { white-space: nowrap; }
+.pbreak__line b { margin-left: auto; }
+.pbreak__lbl { letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bal .pbreak { gap: 8px; }
+.bal .pbreak__col { padding: 9px 8px 7px; }
+/* Gastos: 👥 compartido y punto del color de quien pagó */
+.xtag--shared { background: color-mix(in srgb, var(--t-violet) 14%, transparent); color: var(--t-violet); }
+/* Las etiquetas saltan de línea en vez de cortarse con «…» */
+.exp .grow > .xtags { display: flex; white-space: normal; overflow: visible; }
+.payby { display: inline-flex; align-items: center; gap: 5px; }
+.payby i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+/* Hoy en la lista de gastos: cabecera en color, fija arriba mientras bajas por los de hoy */
+.sec--today > .section__hdr { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: 8px 16px; background: var(--accent-soft); border-bottom: 2px solid var(--accent); }
+body[data-view="expenses"] .sec--today .section__title { color: var(--accent); }
+.sec--today .exp { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+/* Gráfico circular de categorías */
+.donut { display: flex; align-items: center; gap: 16px; }
+.donut__chart { position: relative; width: 136px; height: 136px; flex: none; }
+.donut__chart svg { width: 100%; height: 100%; transform: rotate(0deg); }
+.donut__seg { cursor: pointer; transition: stroke-width .15s; }
+.donut__seg:hover { stroke-width: 8; }
+.donut__c { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.donut__c strong { font-size: 14px; font-weight: 800; }
+.donut__legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.donut__li { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 2px 0; text-align: left; font-size: 13.5px; color: var(--text); }
+.donut__li i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.donut__li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 340px) { .donut { flex-direction: column; } .donut__legend { width: 100%; } }
+/* Los 5 más caros */
+.top5 { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; padding: 10px 0; text-align: left; color: inherit; }
+.top5 + .top5 { border-top: 1px solid var(--border); }
+.top5__n { width: 22px; height: 22px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; background: var(--surface-2); color: var(--muted); flex: none; }
+.top5:first-child .top5__n { background: var(--accent); color: var(--accent-text); }
+.top5__e { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; background: color-mix(in srgb, var(--cc) 18%, transparent); }
+.top5 strong.mono { white-space: nowrap; }
+/* Cartera grande en el Modo viaje, con aviso de color si queda poco */
+.wallets--big .wcard { min-height: 118px; padding: 14px; }
+.wallets--big .wcard__bal { font-size: 27px; }
+.wallets--big .wcard__name { font-size: 14px; }
+.wcard.is-low { box-shadow: 0 0 0 3px var(--warn), var(--shadow); }
+.wcard.is-neg { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+.wcard.is-low .wcard__sub, .wcard.is-neg .wcard__sub { font-weight: 800; }
+/* ✓ al guardar */
+.savedfx { position: fixed; left: 50%; top: 42%; z-index: 200; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; animation: savedfx 1.1s ease forwards; }
+.savedfx__ic { width: 84px; height: 84px; border-radius: 42px; display: flex; align-items: center; justify-content: center; background: var(--success); color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.savedfx__ic svg { stroke-width: 3; }
+.savedfx__t { font-weight: 800; font-size: 15px; padding: 4px 12px; border-radius: 999px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+@keyframes savedfx { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 18% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 30% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -58%) scale(.96); } }
+/* Barra del viaje en el Modo viaje: un trozo por día con el color de su ciudad */
+.tprog { display: flex; flex-direction: column; gap: 6px; }
+.tprog__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tprog__head strong { font-size: 16px; font-weight: 800; }
+.tprog__bar { display: flex; gap: 2px; height: 12px; }
+.tprog__bar i { flex: 1; border-radius: 3px; background: var(--dc); }
+.tprog__bar i.is-next { opacity: .28; }
+.tprog__bar i.is-today { transform: scaleY(1.55); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text); border-radius: 2px; }

@@ -155,6 +155,20 @@ JT.ui = (function () {
       dataAttrs({ act: act, value: op.value }) + '><span>' + (op.emoji ? op.emoji + ' ' : '') + esc(op.label) + '</span></button>').join('') + '</div>';
   }
 
+  /** ✓ grande un momento al guardar (no bloquea: se quita solo). */
+  function savedFx(text) {
+    const el = document.createElement('div');
+    el.className = 'savedfx'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<span class="savedfx__ic">' + U.icon('check', 40) + '</span>' + (text ? '<span class="savedfx__t">' + esc(text) + '</span>' : '');
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  /** «Más detalles» de los formularios: siempre a la vista (sin plegar), con un título pequeño que lo separa. */
+  function moreFields(content) {
+    return '<div class="morefields"><span class="morefields__t">Más detalles</span><div class="stack">' + content + '</div></div>';
+  }
+
   function details(label, content, open) {
     return '<details class="more"' + (open ? ' open' : '') + '><summary>' + esc(label) + U.icon('down', 16) + '</summary><div class="stack">' + content + '</div></details>';
   }
@@ -294,7 +308,7 @@ JT.ui = (function () {
 
   return {
     dataAttrs, btn, iconBtn, card, pill, banner, header, section, empty, stat, progress, bars, listRow, stars, openBadge,
-    field, input, textarea, chips, chipsMulti, filterChips, details, formData, list,
+    field, input, textarea, chips, chipsMulti, filterChips, details, moreFields, savedFx, formData, list,
     sheet, closeTopSheet, menu, confirm, alert, toast, backPush, backForget
   };
 })();

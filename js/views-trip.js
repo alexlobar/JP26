@@ -329,6 +329,18 @@
   /** Atributo style con el color de la ciudad (para teñir una tarjeta con .card--city). */
   const cityTint = (c) => (c && c.color ? ' style="--city:' + esc(c.color) + '"' : '');
 
+  /** Barra del viaje: un trocito por día con el color de su ciudad; lo vivido lleno, lo que queda tenue y hoy marcado. */
+  function tripProgress(t) {
+    const s = S.get(), days = S.sortedDays(), today = t.now.date;
+    if (t.phase !== 'during' || days.length < 2) return '';
+    const left = t.totalDays - t.dayNumber;
+    return '<div class="tprog"><div class="tprog__head"><strong>Día ' + t.dayNumber + ' de ' + t.totalDays + '</strong><small class="muted">' + (left === 0 ? 'último día' : left === 1 ? 'queda 1 día' : 'quedan ' + left + ' días') + ' · ' + Math.round((t.dayNumber / t.totalDays) * 100) + ' %</small></div>' +
+      '<div class="tprog__bar" role="img" aria-label="Día ' + t.dayNumber + ' de ' + t.totalDays + '">' + days.map(function (d) {
+        const c = d.cityId && s.cities[d.cityId];
+        return '<i class="' + (d.date < today ? 'is-past' : d.date === today ? 'is-today' : 'is-next') + '" style="--dc:' + esc((c && c.color) || 'var(--faint)') + '" title="' + esc(U.fmtShort(d.date) + (c ? ' · ' + c.name : '')) + '"></i>';
+      }).join('') + '</div></div>';
+  }
+
   /** «Mañana en un vistazo»: ciudad, primer plan, trenes y vuelos, cambio de alojamiento y reservas con hora. */
   function tomorrowCard(date) {
     const s = S.get(), day = S.sortedDays().find((d) => d.date === date);
@@ -525,7 +537,7 @@
         const strip = C.cityStrip(n.date);
         if (!strip || t.phase !== 'during') return '';
         const tint = city ? cityTint(city) : '';
-        return '<div class="card stack-sm' + (tint ? ' card--city' : '') + '"' + tint + '><small class="muted">Día ' + t.dayNumber + ' de ' + t.totalDays + (city ? ' · ' + esc(city.name) + (C.cityJa(city) ? ' <span lang="ja">' + esc(C.cityJa(city)) + '</span>' : '') : '') + (t.nextCity ? ' · después: ' + esc(t.nextCity.name) : '') + '</small>' + C.clocks(n) + strip + '</div>';
+        return '<div class="card stack-sm' + (tint ? ' card--city' : '') + '"' + tint + '>' + tripProgress(t) + '<small class="muted">' + (city ? '📍 ' + esc(city.name) + (C.cityJa(city) ? ' <span lang="ja">' + esc(C.cityJa(city)) + '</span>' : '') : 'Día libre') + (t.nextCity ? ' · después: ' + esc(t.nextCity.name) : '') + '</small>' + C.clocks(n) + strip + '</div>';
       },
       now: function () {
         return (current ? nextUpCard(current, 'AHORA') : '') + (next ? nextUpCard(next, 'SIGUIENTE', here, current ? 'la actividad actual' : 'tu última parada') : '') +
@@ -570,7 +582,7 @@
       },
       suica: function () {
         if (!C.walletInfo) return '';
-        return C.walletInfo('ic').active || C.walletInfo('cash').active ? C.walletCard() : '';
+        return C.walletInfo('ic').active || C.walletInfo('cash').active ? C.walletCard({ big: true }) : '';
       },
       reservations: function () {
         const resv = day ? S.reservationsOffTimeline(day).filter((r) => !hotel || r.id !== hotel.id) : []; // el hotel de esta noche ya tiene su tarjeta
@@ -1178,7 +1190,7 @@
       UI.field('Categoría', C.typePicker('category', D.ACTIVITY, a.category, 'activity')) +
       UI.field('Ubicación', '<select class="input" name="loc">' + locationOptions(selLoc, day && day.cityId) + '</select>', { optional: true }) +
       '<div class="stack free-loc"' + (selLoc === 'free' ? '' : ' hidden') + '>' + UI.field('Nombre del sitio', UI.input('locName', fl.name || '', { placeholder: 'p.ej. Estación de Kyoto' })) + UI.field('Dirección', UI.input('address', fl.address || ''), { optional: true }) + C.coordsField(fl.coords) + '</div>' +
-      UI.details('Más detalles',
+      UI.moreFields(
         UI.field('Cómo llegar desde la actividad anterior', UI.chips('transportMode', D.options(D.MODE), a.transportMode, { allowNone: true, noneLabel: 'Auto' }), { optional: true }) +
         UI.field('Prioridad', UI.chips('priority', D.options(D.PRIORITY), a.priority)) +
         '<div class="row row--top">' + UI.field('Coste estimado', UI.input('cost', a.estimatedCost || '', { inputmode: 'decimal', placeholder: '0' }), { optional: true }) + UI.field('Moneda', UI.chips('costCurrency', D.CURRENCIES.map((c) => ({ value: c, label: c })), a.costCurrency || 'JPY')) + '</div>' +

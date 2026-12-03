@@ -126,7 +126,7 @@
       UI.field('Ciudad', UI.chips('cityId', C.cityOptions(), x.cityId, { allowNone: true, noneLabel: 'Sin ciudad' })) +
       UI.field('Categoría', C.typePicker('category', D.PLACE, x.category, 'place')) +
       C.coordsField(x.coords) +
-      UI.details('Más detalles',
+      UI.moreFields(
         UI.field('Prioridad', UI.chips('priority', D.options(D.PRIORITY), x.priority)) +
         '<div class="row row--top">' + UI.field('Barrio', UI.input('neighborhood', x.neighborhood || ''), { optional: true }) + UI.field('Precio aprox.', UI.input('priceApprox', x.priceApprox || '', { placeholder: '≈ ¥500' }), { optional: true }) + '</div>' +
         UI.field('Horario', UI.input('hours', x.hours || ''), { optional: true, hint: hoursHint(x.hours), hintId: 'hoursHint' }) +
@@ -347,7 +347,7 @@
       '<div class="row row--top row--wrap">' + UI.field('Precio', UI.chips('priceLevel', [1, 2, 3, 4].map((n) => ({ value: n, label: D.PRICE[n] })), r.priceLevel, { allowNone: true, noneLabel: '—' })) +
       UI.field('Estado', UI.chips('status', [{ value: 'want', label: 'Quiero ir' }, { value: 'tried', label: 'Probado' }], r.status, { allowNone: true, noneLabel: '—' })) + '</div>' +
       C.coordsField(r.coords) +
-      UI.details('Más detalles',
+      UI.moreFields(
         '<div class="row row--top">' + UI.field('Barrio', UI.input('neighborhood', r.neighborhood || ''), { optional: true }) + UI.field('Precio aprox.', UI.input('priceApprox', r.priceApprox || '', { placeholder: '¥1.000–2.000' }), { optional: true }) + '</div>' +
         UI.field('Dirección', UI.input('address', r.address || ''), { optional: true }) +
         UI.field('Horario', UI.input('hours', r.hours || ''), { optional: true, hint: hoursHint(r.hours), hintId: 'hoursHint' }) +

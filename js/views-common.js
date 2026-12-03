@@ -142,15 +142,19 @@ JT.cards = (function () {
     // Tipo, ciudad y lugar como etiquetas (cada una con su color), debajo del título.
     const tags = '<span class="xtags"><span class="xtag xtag--cat" style="--xc:' + catColor(e.category) + '">' + esc(c[0]) + '</span>' +
       (city ? '<span class="xtag xtag--city"' + (city.color ? ' style="--xc:' + esc(city.color) + '"' : '') + '>📍 ' + esc(city.name) + '</span>' : '') +
-      (e.placeName ? '<span class="xtag xtag--place">' + esc(e.placeName) + '</span>' : '') + '</span>';
-    const line2 = [pay ? pay[1] + ' ' + pay[0] : '', multi && payer ? 'pagó ' + payer.name : '', parts.length > 1 ? 'entre ' + parts.length + ': ' + U.money(e.amount / parts.length, e.currency) + ' c/u' : ''].filter(Boolean).join(' · ');
+      (e.placeName ? '<span class="xtag xtag--place">' + esc(e.placeName) + '</span>' : '') +
+      // 👥 Compartido entre varios (con cuántos): se ve de un vistazo qué es de todos.
+      (multi && parts.length > 1 ? '<span class="xtag xtag--shared" title="Compartido entre ' + parts.length + '">👥 ' + parts.length + '</span>' : '') + '</span>';
+    // Forma de pago · quién pagó (con un punto de su color) · parte de cada uno.
+    const line2 = [pay ? esc(pay[1] + ' ' + pay[0]) : '', multi && payer ? '<span class="payby"><i style="background:' + esc(payer.color || 'var(--faint)') + '"></i>pagó ' + esc(payer.name) + '</span>' : '',
+      parts.length > 1 ? esc('entre ' + parts.length + ': ' + U.money(e.amount / parts.length, e.currency) + ' c/u') : ''].filter(Boolean).join(' · ');
     const locked = e.date < S.today().now.date;
     const cov = JT.cards && JT.cards.coveredOf ? JT.cards.coveredOf(e) : null; // dinero recibido para este gasto
     // Filtrando por persona: lo que le toca de este gasto.
     const pp = o.person && s.travelers[o.person], share = pp && JT.cards.shareOf ? JT.cards.shareOf(e, o.person) : 0;
     const mine = pp ? '<small class="exp__mine' + (share ? '' : ' is-zero') + '">' + (share ? (pp.isMe ? 'Tu parte: ' : 'Parte de ' + esc(pp.name) + ': ') + '<b class="mono">' + U.money(share, e.currency) + '</b>' + (share < e.amount - 0.005 ? ' de ' + U.money(e.amount, e.currency) : ' (todo)')
       : (pp.isMe ? 'No te toca nada: pagaste por otros' : 'No le toca nada: pagó por otros')) + '</small>' : '';
-    const meta = tags + (line2 ? '<small class="muted block">' + esc(line2) + '</small>' : '') + mine +
+    const meta = tags + (line2 ? '<small class="muted block">' + line2 + '</small>' : '') + mine +
       (e.notes ? '<small class="exp__note">' + esc(e.notes) + '</small>' : '') +
       (e.taxFree || locked || cov ? '<small class="exp__tags">' + (cov ? '<span class="pill pill--success">💝 ' + (cov.full ? 'Pagado' : 'Cubierto ' + U.money(cov.amount, e.currency)) + (cov.from ? ' · ' + esc(cov.from) : '') + '</span>' : '') + (e.taxFree ? '<span class="pill pill--neutral">🛍️ Tax free</span>' : '') + (locked ? '<span class="exp__lock" title="Bloqueado: de un día anterior">🔒</span>' : '') + '</small>' : '');
     return '<div class="swipe" data-swipe>' +

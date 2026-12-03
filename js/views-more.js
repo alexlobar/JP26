@@ -252,7 +252,7 @@
         // Lo que se enseña al taxista: cópialo de la confirmación o de Google Maps en japonés (no se traduce solo).
         UI.field('Nombre en japonés', UI.input('nameJa', r.nameJa || '', { placeholder: '例: ホテルさくら新宿' }), { optional: true }) +
         UI.field('Dirección en japonés', UI.input('addressJa', r.addressJa || '', { placeholder: '東京都新宿区…' }), { optional: true, hint: 'Cópiala de la confirmación o de Google Maps en japonés. Es lo que verá el taxista.' }) +
-        UI.details('Más detalles',
+        UI.moreFields(
           UI.field('Ciudad', UI.chips('cityId', C.cityOptions(), r.cityId, { allowNone: true, noneLabel: 'Sin ciudad' }), { optional: true }) +
           '<div class="row row--top">' + UI.field('Coste', UI.input('cost', r.cost || '', { inputmode: 'decimal' }), { optional: true }) + UI.field('Moneda', UI.chips('currency', D.CURRENCIES.map((c) => ({ value: c, label: c })), r.currency || 'JPY')) + '</div>' +
           UI.field('Teléfono', UI.input('phone', r.phone || '', { type: 'tel' }), { optional: true }) + UI.field('URL', UI.input('url', r.url || '', { type: 'url' }), { optional: true }) +
@@ -336,7 +336,7 @@
         '<button type="button" class="btn btn--secondary btn--sm" data-stop-add>' + U.icon('plus', 16) + '<span>Añadir escala</span></button>' +
         '<small class="faint">Pon las horas locales de cada aeropuerto, como salen en la tarjeta de embarque: la app calcula cuánto esperas.</small></div>' +
         itineraryToggle(t) +
-        UI.details('Más detalles',
+        UI.moreFields(
           UI.field('Reserva', UI.input('bookingCode', t.bookingCode || ''), { optional: true }) +
           UI.field('Duración total (min)', UI.input('durationMinutes', t.durationMinutes || '', { inputmode: 'numeric' }), { optional: true, hint: 'Trenes: si lo dejas vacío se calcula. Vuelos: escríbela tú (cada hora es local de su aeropuerto).' }) +
           '<div class="row row--top">' + UI.field('Coste', UI.input('cost', t.cost || '', { inputmode: 'decimal' }), { optional: true }) + UI.field('Moneda', UI.chips('currency', D.CURRENCIES.map((c) => ({ value: c, label: c })), t.currency || 'JPY')) + '</div>' +
