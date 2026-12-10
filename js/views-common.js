@@ -134,6 +134,22 @@ JT.cards = (function () {
 
   /** Fila de gasto con todo el detalle: categoría, ciudad y lugar; cómo se pagó, quién y cuánto toca a cada uno; notas.
       Los de días anteriores llevan 🔒 (se abren bloqueados). */
+  /* Momento del día (mañana · tarde · noche): el que eliges al apuntar el gasto.
+     Los gastos sin momento se ordenan por la hora (de Japón) a la que los apuntaste, si fue ese mismo día. */
+  const M_RANK = { m: 1, t: 2, n: 3 };
+  /** Momento según la hora: mañana hasta las 14:00, tarde hasta las 20:00, noche después (y de madrugada). */
+  function momentAt(min) { return min < 360 ? 'n' : min < 840 ? 'm' : min < 1200 ? 't' : 'n'; }
+  function momentGuess(e) {
+    if (D.MOMENT[e.moment]) return e.moment;
+    if (!e.createdAt) return '';
+    const n = U.tripNow(S.get().trip.timezoneOffsetMinutes || 540, '', '', e.createdAt);
+    return n.date === e.date ? momentAt(n.minutes) : '';
+  }
+  /** Orden cronológico de gastos: fecha → momento → cuándo se apuntó. */
+  function expCompare(a, b) {
+    return (a.date || '').localeCompare(b.date || '') || (M_RANK[momentGuess(a)] || 0) - (M_RANK[momentGuess(b)] || 0) || (a.createdAt || 0) - (b.createdAt || 0);
+  }
+
   function expenseRow(e, mainValue, o) {
     o = o || {};
     const s = S.get(), c = D.EXPENSE[e.category] || ['Gasto', '•'], payer = e.paidById && s.travelers[e.paidById];
@@ -146,7 +162,8 @@ JT.cards = (function () {
       // 👥 Compartido entre varios (con cuántos): se ve de un vistazo qué es de todos.
       (multi && parts.length > 1 ? '<span class="xtag xtag--shared" title="Compartido entre ' + parts.length + '">👥 ' + parts.length + '</span>' : '') + '</span>';
     // Forma de pago · quién pagó (con un punto de su color) · parte de cada uno.
-    const line2 = [pay ? esc(pay[1] + ' ' + pay[0]) : '', multi && payer ? '<span class="payby"><i style="background:' + esc(payer.color || 'var(--faint)') + '"></i>pagó ' + esc(payer.name) + '</span>' : '',
+    const mo = D.MOMENT[e.moment];
+    const line2 = [mo ? esc(mo[1] + ' ' + mo[0]) : '', pay ? esc(pay[1] + ' ' + pay[0]) : '', multi && payer ? '<span class="payby"><i style="background:' + esc(payer.color || 'var(--faint)') + '"></i>pagó ' + esc(payer.name) + '</span>' : '',
       parts.length > 1 ? esc('entre ' + parts.length + ': ' + U.money(e.amount / parts.length, e.currency) + ' c/u') : ''].filter(Boolean).join(' · ');
     const locked = e.date < S.today().now.date;
     const cov = JT.cards && JT.cards.coveredOf ? JT.cards.coveredOf(e) : null; // dinero recibido para este gasto
@@ -160,7 +177,7 @@ JT.cards = (function () {
     return '<div class="swipe" data-swipe>' +
       '<div class="swipe__actions"><button type="button" class="swipe__btn" data-act="dupExpense" data-id="' + e.id + '">' + U.icon('copy', 18) + 'Duplicar</button>' +
       '<button type="button" class="swipe__btn swipe__btn--danger" data-act="delExpense" data-id="' + e.id + '">' + U.icon('trash', 18) + 'Eliminar</button></div>' +
-      '<div class="swipe__content exp card--tap" tabindex="0" data-act="editExpense" data-id="' + e.id + '">' +
+      '<div class="swipe__content exp card--tap" tabindex="0" data-act="editExpense" data-hold="expenseMenu" data-id="' + e.id + '">' +
       '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] + '</span><div class="grow"><strong class="exp__title">' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
       '<div class="exp__amount"><strong class="mono">' + U.money(e.amount, e.currency) + '</strong>' + (mainValue ? '<small class="muted" data-noeur>' + esc(mainValue) + '</small>' : '') + '</div></div></div>';
   }
@@ -745,5 +762,5 @@ JT.cards = (function () {
     });
   }
 
-  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber };
+  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, momentAt, momentGuess, expCompare, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber };
 })();

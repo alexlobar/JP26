@@ -15,8 +15,9 @@
     const list = Object.values(s.expenses).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
     let html = UI.header({ title: 'Gastos', subtitle: s.trip.totalBudget ? 'Presupuesto ' + U.money(s.trip.totalBudget, s.trip.mainCurrency) : '',
       actions: UI.iconBtn('swap', s.settings.moneyView === 'eur' ? 'Ver importes en yenes' : 'Ver importes en euros', { act: 'moneyToggle' }) + UI.iconBtn('share', 'Compartir resumen', { act: 'shareExpenses' }) + UI.iconBtn('download', 'Exportar CSV', { act: 'exportCsv' }) }) + C.sampleBanner();
-    html += '<div class="seg" role="tablist">' + [['summary', 'Resumen'], ['list', 'Lista (' + list.length + ')'], ['split', 'Reparto']].map((t) =>
+    html += '<div class="seg seg--4" role="tablist">' + [['summary', 'Resumen'], ['list', 'Lista (' + list.length + ')'], ['split', 'Reparto'], ['cuadre', 'Cuadre']].map((t) =>
       '<button type="button" role="tab" class="seg__item' + (st.tab === t[0] ? ' is-on' : '') + '" aria-selected="' + (st.tab === t[0]) + '" data-act="expTab" data-value="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
+    if (st.tab === 'cuadre') return { html: html + cuadre() };
     if (st.tab === 'summary' || !list.length) html += walletCard();
     if (!list.length) html += UI.empty('💴', 'Sin gastos', 'Pulsa + para registrar uno en 3 toques.', UI.btn('Añadir gasto', { data: { act: 'newExpense' } }));
     else if (st.tab === 'list') html += expenseList(list);
@@ -78,6 +79,22 @@
   };
 
   A.expTab = (el) => { JT.uiState.expenses.tab = el.dataset.value; JT.app.render(); };
+  A.expSort = () => S.setSettings({ expSort: S.get().settings.expSort === 'desc' ? 'asc' : 'desc' });
+  /* Mantener pulsado un gasto: cambiar mañana · tarde · noche sin abrir el formulario (también en días anteriores). */
+  A.expenseMenu = function (el) {
+    const e = S.get().expenses[el.dataset.id];
+    if (!e) return;
+    const c = D.EXPENSE[e.category] || ['Gasto', '•'], cur = D.MOMENT[e.moment] ? e.moment : '', guess = cur ? '' : C.momentGuess(e);
+    const setMoment = function (k) {
+      S.update('expenses', e.id, { moment: k || undefined });
+      UI.toast((e.description || c[0]) + ': ' + (k ? D.MOMENT[k][1] + ' ' + D.MOMENT[k][0].toLowerCase() : 'sin momento'));
+    };
+    const items = Object.keys(D.MOMENT).map((k) => ({ emoji: D.MOMENT[k][1], label: D.MOMENT[k][0] + (cur === k ? ' ✓' : ''),
+      hint: cur === k ? 'Es el que tiene ahora' : guess === k ? 'Por la hora a la que lo apuntaste' : '', run: () => setMoment(k) }));
+    if (cur) items.push({ emoji: '—', label: 'Sin momento', hint: 'Se ordena por la hora a la que lo apuntaste', run: () => setMoment('') });
+    items.push({ icon: 'edit', label: 'Abrir el gasto', run: () => A.editExpense({ dataset: { id: e.id } }) });
+    UI.menu('¿Cuándo fue? · ' + (e.description || c[0]), items);
+  };
   A.shareExpenses = async () => { const r = await SV.share(L.shareExpenses(SV.rates()), 'Gastos'); if (r === 'copied') UI.toast('Copiado'); };
   A.exportCsv = () => SV.download('gastos-japon.csv', L.expensesCsv(), 'text/csv');
 
@@ -513,14 +530,21 @@
       if (!list.length) return head + '<p class="muted center">No hay gastos con estos filtros.</p>';
       if (person) head += personBlock(list, person, !f.person);
     }
-    list.forEach((e) => (groups[e.date] = (groups[e.date] || []).concat(e)));
+    // Orden cronológico (fecha → mañana/tarde/noche → cuándo se apuntó): de lo más antiguo a lo más reciente,
+    // o al revés con el botón de orden.
+    const asc = S.get().settings.expSort !== 'desc', dir = asc ? 1 : -1;
+    head += '<div class="fsort"><small class="muted">' + (asc ? 'De lo más antiguo a lo más reciente' : 'De lo más reciente a lo más antiguo') + '</small>' +
+      UI.btn(asc ? 'Recientes primero' : 'Antiguos primero', { icon: 'swap', size: 'sm', variant: 'ghost', data: { act: 'expSort' } }) + '</div>';
+    list.slice().sort((a, b) => dir * C.expCompare(a, b)).forEach((e) => (groups[e.date] = (groups[e.date] || []).concat(e)));
     // Hoy: cabecera en color y fija arriba mientras bajas por los gastos de hoy.
     const today = S.today().now.date;
-    return head + Object.keys(groups).sort().reverse().map((date) => markToday(date === today, UI.section((date === today ? 'Hoy · ' : '') + U.fmtDay(date),
+    const days = Object.keys(groups).sort();
+    if (!asc) days.reverse();
+    return head + days.map((date) => markToday(date === today, UI.section((date === today ? 'Hoy · ' : '') + U.fmtDay(date),
       groups[date].map(function (e) { const v = e.currency !== main ? U.convert(e.amount, e.currency, main, rates) : null; return C.expenseRow(e, v !== null ? '≈ ' + U.money(v, main) : '', { person: person }); }).join(''),
       person ? '<small class="muted mono" data-noeur>' + esc((S.get().travelers[person].isMe ? 'tu parte ' : 'su parte ') + personSums(groups[date], person).share.text) + ' · de ' + C.moneySum(groups[date]).text + '</small>'
         : '<small class="muted mono">' + C.moneySum(groups[date]).text + '</small>'))).join('') +
-      '<p class="faint small center">Desliza un gasto a la izquierda para duplicarlo o eliminarlo.</p>';
+      '<p class="faint small center">Desliza un gasto a la izquierda para duplicarlo o eliminarlo. Mantenlo pulsado para cambiar mañana · tarde · noche.</p>';
   }
 
   function split(list) {
@@ -659,6 +683,8 @@
     const e = ex || {
       currency: def.currency || (last ? last.currency : 'JPY'), paymentMethod: def.paymentMethod || (last ? last.paymentMethod : undefined),
       date: def.date || t.now.date, cityId: def.cityId || (t.phase === 'during' && t.city ? t.city.id : undefined),
+      // Mañana · tarde · noche: si es de hoy, el de ahora (lo puedes cambiar).
+      moment: def.moment || (!def.date || def.date === t.now.date ? C.momentAt(t.now.minutes) : undefined),
       placeName: def.placeName, activityId: def.activityId, paidById: me && me.id, splitWithIds: me ? [me.id] : [],
       // Desde una reserva o un trayecto con coste: llega ya relleno.
       amount: def.amount, category: def.category, description: def.description, reservationId: def.reservationId, transportId: def.transportId, giftId: def.giftId
@@ -674,6 +700,7 @@
       UI.chipsMulti('taxFree', [{ value: '1', label: '🛍️ Compra tax free' }], e.taxFree ? ['1'] : []) +
       UI.moreFields(
         UI.field('Fecha', UI.input('date', e.date, { type: 'date' })) +
+        UI.field('Momento del día', UI.chips('moment', Object.keys(D.MOMENT).map((k) => ({ value: k, label: D.MOMENT[k][1] + ' ' + D.MOMENT[k][0] })), e.moment, { allowNone: true, noneLabel: '—' }), { optional: true, hint: 'Ordena los gastos del día: mañana → tarde → noche.' }) +
         UI.field('Ciudad', UI.chips('cityId', C.cityOptions(), e.cityId, { allowNone: true, noneLabel: 'Sin ciudad' }), { optional: true }) +
         UI.field('Lugar', UI.input('placeName', e.placeName || ''), { optional: true }) +
         (travelers.length > 1 ? UI.field('Pagó', UI.chips('paidById', travelers.map((x) => ({ value: x.id, label: x.name })), e.paidById)) +
@@ -720,7 +747,7 @@
           if (problem) { err.textContent = problem; err.hidden = false; return; }
           const splitIds = travelers.length > 1 ? UI.list(f.split) : e.splitWithIds;
           const paid = travelers.length > 1 ? f.paidById : e.paidById;
-          const data = { amount: amount, currency: f.currency, category: f.category, description: f.description || undefined, date: f.date || e.date, cityId: f.cityId || undefined,
+          const data = { amount: amount, currency: f.currency, category: f.category, description: f.description || undefined, date: f.date || e.date, moment: D.MOMENT[f.moment] ? f.moment : undefined, cityId: f.cityId || undefined,
             placeName: f.placeName || undefined, paymentMethod: f.paymentMethod || undefined, paidById: paid, splitWithIds: splitIds.length ? splitIds : paid ? [paid] : [], notes: f.notes || undefined, taxFree: f.taxFree ? true : undefined, activityId: e.activityId, reservationId: e.reservationId, transportId: e.transportId, giftId: e.giftId };
           if (ex) S.update('expenses', ex.id, data); else S.create('expenses', data);
           UI.savedFx(U.money(amount, f.currency));
@@ -965,7 +992,7 @@
           if (d === 0) { close(); UI.toast('Cuadra: ' + U.money(x.balance, 'JPY')); return; }
           if (d < 0 && form.asExpense.checked) {
             const s = S.get(), me = Object.values(s.travelers).find((p) => p.isMe) || Object.values(s.travelers)[0];
-            S.create('expenses', { amount: -d, currency: 'JPY', category: cfg.adjust[0], paymentMethod: cfg.pay, description: cfg.adjust[1], date: t.now.date,
+            S.create('expenses', { amount: -d, currency: 'JPY', category: cfg.adjust[0], paymentMethod: cfg.pay, description: cfg.adjust[1], date: t.now.date, moment: C.momentAt(t.now.minutes),
               cityId: t.phase === 'during' && t.city ? t.city.id : undefined, paidById: me && me.id, splitWithIds: me ? [me.id] : [] });
           } else S.create(cfg.coll, { kind: 'adjust', amount: d, date: t.now.date, note: 'Ajuste al saldo real' });
           close();
@@ -992,6 +1019,268 @@
     UI.toast(n + (n === 1 ? ' movimiento pasado' : ' movimientos pasados') + ' · ' + x.name + ' ' + U.money(walletInfo(w).balance, 'JPY'));
   }
 
+  /* ── Cuadre (como en contabilidad): 572 Bancos → 570 Caja → gastos ──
+     · 572 Bancos (€): lo que salió de tu cuenta: pagos con tarjeta o móvil, efectivo sacado o cambiado,
+       recargas de la Suica con tarjeta y transferencias entre viajeros.
+     · 570 Caja (¥): el efectivo que entra (cajeros, te pagan) y sale (gastos en efectivo, recargas, pagas a otros).
+     · Arqueo: cuentas lo que llevas; si no coincide con lo que dice la app, hay gastos (o entradas) sin apuntar.
+     · Banco: escribes lo que dice tu banco y se compara con lo apuntado (la diferencia: cambio, comisiones o algo sin apuntar).
+     Con varios viajeros sólo cuenta lo tuyo (lo que pagaste tú), igual que la Cartera. */
+  function cuadreData() {
+    const s = S.get(), mi = meInfo(), rates = SV.rates(), main = s.trip.mainCurrency;
+    const mine = (e) => !mi.multi || !e.paidById || e.paidById === mi.id;
+    const appRate = rates ? U.convert(1, 'EUR', 'JPY', rates) : null; // yenes por euro
+    const rr = realRate(), cashRate = rr ? rr.rate : appRate;
+    const toEur = (amount, cur) => ((cur || 'JPY') === 'EUR' ? Number(amount) || 0 : U.convert(Number(amount) || 0, cur || 'JPY', 'EUR', rates));
+    const sum = (list, f) => list.reduce((a, x) => { const v = f(x); return v === null || v === undefined || isNaN(v) ? a : a + v; }, 0);
+    const eurOf = (e) => toEur(e.amount, e.currency);
+    const exps = Object.values(s.expenses).filter(mine);
+    const card = exps.filter((e) => e.paymentMethod === 'card' || e.paymentMethod === 'mobile');
+    const cash = exps.filter((e) => e.paymentMethod === 'cash' && e.currency === 'JPY');
+    const ic = exps.filter((e) => e.paymentMethod === 'ic');
+    const other = exps.filter((e) => e.paymentMethod === 'other' || (e.paymentMethod === 'cash' && e.currency !== 'JPY'));
+    const none = exps.filter((e) => !D.PAYMENT[e.paymentMethod]);
+    // 570 Caja (efectivo en yenes) y Suica: los mismos números que la Cartera.
+    const cx = walletInfo('cash'), icx = walletInfo('ic');
+    const buys = cx.moves.filter((m) => m.kind !== 'adjust' && (Number(m.amount) || 0) > 0);
+    const withEur = buys.filter((m) => m.eur > 0), noEur = buys.filter((m) => !(m.eur > 0));
+    const adj = (list) => ({ pos: sum(list.filter((m) => m.kind === 'adjust' && m.amount > 0), (m) => m.amount), neg: sum(list.filter((m) => m.kind === 'adjust' && m.amount < 0), (m) => -m.amount) });
+    const icTop = icx.moves.filter((m) => m.kind !== 'adjust');
+    const caja = {
+      active: cx.active, buysYen: sum(buys, (m) => m.amount), nBuys: buys.length,
+      settIn: sum(cx.setts.filter((x) => x.toId === cx.meId), (x) => Number(x.amount) || 0), settOut: sum(cx.setts.filter((x) => x.fromId === cx.meId), (x) => Number(x.amount) || 0),
+      adj: adj(cx.moves), spent: cx.used, nSpent: cash.length, toSuica: sum(cx.toSuica, (m) => Number(m.amount) || 0), balance: cx.balance
+    };
+    const suica = {
+      active: icx.active, name: icx.name, fromCash: sum(icTop.filter((m) => m.from === 'cash'), (m) => m.amount), fromCard: sum(icTop.filter((m) => m.from === 'card'), (m) => m.amount),
+      fromOther: sum(icTop.filter((m) => m.from !== 'cash' && m.from !== 'card'), (m) => m.amount), adj: adj(icx.moves), spent: icx.used, nSpent: ic.length, balance: icx.balance
+    };
+    // 572 Bancos (€)
+    const trs = mi.multi ? Object.values(s.settlements || {}).filter((x) => x.method === 'transfer' && (x.fromId === mi.id || x.toId === mi.id)) : [];
+    const bank = {
+      card: sum(card, eurOf), nCard: card.length,
+      buys: sum(withEur, (m) => m.eur) + (cashRate ? sum(noEur, (m) => m.amount / cashRate) : 0), nNoEur: noEur.length,
+      icCard: appRate ? suica.fromCard / appRate : 0,
+      trOut: sum(trs.filter((x) => x.fromId === mi.id), (x) => toEur(x.amount, x.currency || main)),
+      trIn: sum(trs.filter((x) => x.toId === mi.id), (x) => toEur(x.amount, x.currency || main))
+    };
+    bank.total = bank.card + bank.buys + bank.icCard + bank.trOut - bank.trIn;
+    // Margen para «cuadra salvo el cambio»: un 2 % de lo que no se pagó en euros (lo pagado en € es exacto), mínimo 1 €.
+    bank.tol = Math.max(1, 0.02 * Math.max(0, bank.total - sum(card.filter((e) => e.currency === 'EUR'), (e) => Number(e.amount) || 0)));
+    // Gasto total en € por forma de pago (el efectivo al cambio real de tus cajeros, si lo apuntaste).
+    const spend = {
+      card: bank.card, cash: cashRate ? caja.spent / cashRate : null, ic: appRate ? suica.spent / appRate : null,
+      other: sum(other, eurOf), nOther: other.length, none: sum(none, eurOf), nNone: none.length,
+      unconv: exps.filter((e) => eurOf(e) === null).length
+    };
+    spend.total = spend.card + (spend.cash || 0) + (spend.ic || 0) + spend.other + spend.none;
+    // Lo que te costó el efectivo frente al cambio oficial (comisiones del cajero y peor cambio).
+    const fx = withEur.length && appRate ? sum(withEur, (m) => m.eur) - sum(withEur, (m) => m.amount) / appRate : null;
+
+    // Día a día: lo que salió del banco, lo que entró y salió de la caja (y cómo queda al acabar el día) y lo gastado.
+    // Sirve para encontrar el día del descuadre (p.ej. el día en que la caja se queda en negativo).
+    const days = {};
+    const day = (date) => days[date] || (days[date] = { date: date, bank: 0, cashIn: 0, cashOut: 0, spent: 0, n: 0, adj: 0 });
+    const add = (date, k, v) => { if (date && v !== null && v !== undefined && !isNaN(v)) day(date)[k] += v; };
+    exps.forEach(function (e) {
+      if (!e.date) return;
+      const dd = day(e.date); dd.n++;
+      if (e.paymentMethod === 'cash' && e.currency === 'JPY') { const y = toJpy(e) || 0; add(e.date, 'cashOut', y); add(e.date, 'spent', cashRate ? y / cashRate : null); }
+      else if (e.paymentMethod === 'ic') { const y = toJpy(e); add(e.date, 'spent', y !== null && appRate ? y / appRate : null); }
+      else { const v = eurOf(e); add(e.date, 'spent', v); if (e.paymentMethod === 'card' || e.paymentMethod === 'mobile') add(e.date, 'bank', v); }
+    });
+    cx.moves.forEach(function (m) {
+      const v = Number(m.amount) || 0;
+      if (m.kind === 'adjust') { add(m.date, v > 0 ? 'cashIn' : 'cashOut', Math.abs(v)); add(m.date, 'adj', v); return; }
+      add(m.date, 'cashIn', v);
+      if (v > 0) add(m.date, 'bank', m.eur > 0 ? m.eur : cashRate ? v / cashRate : null);
+    });
+    cx.toSuica.forEach((m) => add(m.date, 'cashOut', Number(m.amount) || 0));
+    icTop.filter((m) => m.from === 'card').forEach((m) => add(m.date, 'bank', appRate ? (Number(m.amount) || 0) / appRate : null));
+    cx.setts.forEach((x) => add(x.date, x.toId === cx.meId ? 'cashIn' : 'cashOut', Number(x.amount) || 0));
+    trs.forEach((x) => add(x.date, 'bank', (x.fromId === mi.id ? 1 : -1) * (toEur(x.amount, x.currency || main) || 0)));
+    let run = 0, firstNeg = null;
+    const dayList = Object.keys(days).sort().map(function (k) {
+      const x = days[k];
+      run += x.cashIn - x.cashOut;
+      x.cashEnd = Math.round(run);
+      if (cx.active && x.cashEnd < 0 && !firstNeg) { firstNeg = k; x.firstNeg = true; }
+      return x;
+    });
+    return { me: mi, appRate: appRate, cashRate: cashRate, real: rr, caja: caja, suica: suica, bank: bank, spend: spend, fx: fx, none: none, rates: !!rates, days: dayList, firstNeg: firstNeg };
+  }
+  C.cuadreData = cuadreData;
+
+  const yen = (v) => U.money(Math.round(v), 'JPY');
+  const euro = (v) => U.money(Math.round(v * 100) / 100, 'EUR');
+  const fmtWhen = (ts) => { const d = new Date(ts); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  /** Resultado del arqueo mientras escribes cuánto efectivo llevas. */
+  function countOut(raw) {
+    raw = String(raw || '').trim();
+    const v = raw === '' ? null : U.parseAmount(raw);
+    if (v === null) return '';
+    const d = cuadreData(), bal = d.caja.balance, diff = Math.round(v) - bal, R = d.cashRate;
+    const e = (x) => (R ? ' (≈ ' + euro(Math.abs(x) / R) + ')' : '');
+    const msg = diff === 0 ? '<p class="cq__res cq__res--ok">✅ Cuadra: llevas lo mismo que dice la app.</p>'
+      : diff < 0 ? '<p class="cq__res cq__res--bad">⚠️ Faltan <b class="mono">' + yen(-diff) + '</b>' + e(diff) + ': has gastado en efectivo más de lo apuntado.</p>'
+        : '<p class="cq__res cq__res--bad">⚠️ Sobran <b class="mono">' + yen(diff) + '</b>' + e(diff) + ': hay dinero que entró y no está apuntado (un cajero, un cambio o te pagaron).</p>';
+    return msg + '<div class="row row--wrap">' + (diff !== 0 ? UI.btn(diff < 0 ? 'Apuntar ' + yen(-diff) + ' como gasto sin justificar' : 'Apuntar ' + yen(diff) + ' como entrada', { size: 'sm', data: { act: 'cuadreFixCount' } }) : '') +
+      UI.btn('Guardar arqueo', { size: 'sm', variant: diff !== 0 ? 'ghost' : 'secondary', data: { act: 'cuadreSaveCount' } }) + '</div>';
+  }
+  /** Comparación con lo que dice el banco mientras escribes. */
+  function bankOut(raw) {
+    raw = String(raw || '').trim();
+    const v = raw === '' ? null : U.parseAmount(raw);
+    if (v === null) return '';
+    const d = cuadreData(), diff = Math.round((v - d.bank.total) * 100) / 100, tol = d.bank.tol;
+    const msg = Math.abs(diff) < 0.5 ? '<p class="cq__res cq__res--ok">✅ Cuadra con tu banco.</p>'
+      : Math.abs(diff) <= tol ? '<p class="cq__res cq__res--ok">✅ Cuadra salvo <b class="mono">' + euro(Math.abs(diff)) + '</b>: es el cambio que aplica el banco' + (diff > 0 ? ' y sus comisiones' : '') + '.</p>'
+        : diff > 0 ? '<p class="cq__res cq__res--bad">⚠️ Tu banco dice <b class="mono">' + euro(diff) + '</b> más: falta apuntar algún pago con tarjeta, un cajero o comisiones.</p>'
+          : '<p class="cq__res cq__res--bad">⚠️ Tu banco dice <b class="mono">' + euro(-diff) + '</b> menos: puede haber cargos pendientes, o algo apuntado con tarjeta que fue en efectivo.</p>';
+    return msg + '<div class="row row--wrap">' + (diff >= 0.5 ? UI.btn('Apuntar ' + euro(diff) + ' como comisiones', { size: 'sm', variant: Math.abs(diff) <= tol ? 'secondary' : 'primary', data: { act: 'cuadreBankFee' } }) : '') +
+      UI.btn('Guardar', { size: 'sm', variant: 'ghost', data: { act: 'cuadreSaveBank' } }) + '</div>';
+  }
+  JT.changes.cuadreCount = (el) => { const o = document.getElementById('cqOut'); if (o) o.innerHTML = countOut(el.value); };
+  JT.changes.cuadreBank = (el) => { const o = document.getElementById('cbOut'); if (o) o.innerHTML = bankOut(el.value); };
+
+  function cuadre() {
+    const d = cuadreData(), s = S.get(), st = s.settings, R = d.cashRate, AR = d.appRate, c = d.caja, su = d.suica, b = d.bank, sp = d.spend;
+    const yE = (v, rate) => '<span class="mono">' + yen(v) + '</span>' + (rate ? '<small class="ledger__eur">≈ ' + euro(v / rate) + '</small>' : '');
+    const row = (label, val, o) => '<div class="ledger__row' + (o && o.cls ? ' ' + o.cls : '') + '"><span>' + label + (o && o.sub ? '<small class="muted block">' + o.sub + '</small>' : '') + '</span><span class="ledger__v">' + val + '</span></div>';
+    const n = (k, one, many) => k + ' ' + (k === 1 ? one : many);
+    // 1) ¿Cuadra? Lo que está bien, lo que no y lo que falta por comprobar.
+    const checks = [];
+    const li = (kind, icon, t, sub, btn) => checks.push('<li class="cq cq--' + kind + '"><span class="cq__i" aria-hidden="true">' + icon + '</span><span class="grow">' + t + (sub ? '<small class="muted block">' + sub + '</small>' : '') + (btn || '') + '</span></li>');
+    const cc = st.cashCount, bc = st.bankCheck;
+    if (!c.active) li('todo', '👉', 'Apunta el efectivo que sacas', 'Cartera → Efectivo: así se puede cuadrar la caja (570).', UI.btn('Apuntar efectivo', { size: 'sm', variant: 'ghost', data: { act: 'walletIn', w: 'cash' } }));
+    else if (c.balance < 0) li('bad', '⚠️', 'La caja está en negativo: ' + yen(c.balance) + (R ? ' (≈ ' + euro(-c.balance / R) + ')' : ''), 'Has apuntado más pagos en efectivo que dinero sacado: falta apuntar algún cajero o cambio' + (d.firstNeg ? ' (desde el ' + U.fmtShort(d.firstNeg) + ', míralo en «Día a día»)' : '') + '.', UI.btn('Apuntar cajero', { size: 'sm', variant: 'ghost', data: { act: 'walletIn', w: 'cash' } }));
+    // Cuadra al final, pero algún día se quedó en negativo: casi siempre es la fecha de un cajero o de un gasto mal puesta.
+    else if (d.firstNeg) li('todo', '👉', 'El ' + U.fmtShort(d.firstNeg) + ' la caja se quedó en negativo', 'Ese día gastaste en efectivo más de lo que tenías apuntado: revisa la fecha de algún cajero o gasto (lo ves en «Día a día»).');
+    if (c.active && cc) {
+      const diff = cc.real - cc.app, when = 'Arqueo del ' + fmtWhen(cc.ts);
+      // Si después del arqueo has apuntado más movimientos de efectivo, el resultado ya no vale: hay que volver a contar.
+      const moved = c.balance - (cc.fixed ? cc.real : cc.app), later = moved ? ' Desde entonces has apuntado ' + yen(Math.abs(moved)) + (moved < 0 ? ' más de gastos' : ' más de entradas') + ': vuelve a contar.' : '';
+      if (diff === 0 || cc.fixed) li(moved ? 'todo' : 'ok', moved ? '👉' : '✅', (moved ? 'La caja cuadraba' : 'La caja cuadra') + (cc.fixed ? ' (apuntaste la diferencia de ' + yen(Math.abs(diff)) + ')' : ''), when + ': contaste ' + yen(cc.real) + '.' + later);
+      else li('bad', '⚠️', (diff < 0 ? 'Faltan ' : 'Sobran ') + yen(Math.abs(diff)) + ' en caja' + (R ? ' (≈ ' + euro(Math.abs(diff) / R) + ')' : ''), when + ': contaste ' + yen(cc.real) + ' y la app decía ' + yen(cc.app) + (diff < 0 ? '. Son gastos en efectivo sin apuntar.' : '. Es dinero que entró sin apuntar.') + later);
+    } else if (c.active && c.balance >= 0) li('todo', '👉', 'Cuenta el efectivo que llevas', 'Según lo apuntado deberías llevar ' + yen(c.balance) + (R ? ' (≈ ' + euro(c.balance / R) + ')' : '') + '. Compruébalo abajo, en «570 · Caja».');
+    if (bc) {
+      const diff = Math.round((bc.eur - bc.app) * 100) / 100, tol = bc.tol || b.tol, when = 'Comparado el ' + fmtWhen(bc.ts) + ': banco ' + euro(bc.eur) + ', apuntado ' + euro(bc.app);
+      const moved = b.total - (bc.fixed ? bc.eur : bc.app), later = Math.abs(moved) >= 0.5 ? ' Desde entonces han salido ' + euro(Math.abs(moved)) + (moved > 0 ? ' más' : ' menos') + ' según lo apuntado: vuelve a comparar.' : '';
+      if (Math.abs(diff) <= tol || bc.fixed) li(later ? 'todo' : 'ok', later ? '👉' : '✅', (later ? 'El banco cuadraba' : 'El banco cuadra') + (bc.fixed ? ' (apuntaste ' + euro(Math.abs(diff)) + ' de comisiones)' : Math.abs(diff) < 0.5 ? '' : ' salvo ' + euro(Math.abs(diff)) + ' de cambio'), when + '.' + later);
+      else li('bad', '⚠️', 'Diferencia con tu banco: ' + euro(Math.abs(diff)), when + (diff > 0 ? '. Falta apuntar algún pago con tarjeta, cajero o comisión.' : '. Puede haber cargos pendientes.') + later);
+    } else li('todo', '👉', 'Compara con tu banco', 'Escribe abajo, en «572 · Bancos», lo que te han cargado en el viaje.');
+    if (sp.nNone) li('bad', '⚠️', n(sp.nNone, 'gasto sin «Pagado con»', 'gastos sin «Pagado con»') + ' (' + euro(sp.none) + ')', 'No se sabe si salieron del banco o de la caja, así que no entran en el cuadre.', UI.btn('Ver y completar', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'paymentMethod', v: '' } }));
+    if (b.nNoEur) li('todo', '👉', n(b.nNoEur, 'cajero o cambio sin «Te costó (€)»', 'cajeros o cambios sin «Te costó (€)»'), 'Apúntalo para saber lo que salió de verdad del banco y tu cambio real. Mientras, se estima' + (R ? ' a 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥' : '') + '.', UI.btn('Ver efectivo', { size: 'sm', variant: 'ghost', data: { act: 'wallet', w: 'cash' } }));
+    if (su.active && su.balance < 0) li('bad', '⚠️', su.name + ' en negativo: ' + yen(su.balance), 'Falta apuntar alguna recarga, o ajusta al saldo real.', UI.btn('Comprobar saldo', { size: 'sm', variant: 'ghost', data: { act: 'suicaAdjust' } }));
+    if (!d.rates) li('todo', '👉', 'Sin tipo de cambio', 'Conéctate una vez para descargarlo (o ponlo a mano en Ajustes): sin él no se pueden pasar los yenes a euros.');
+    let html = UI.section('¿Cuadra?', '<ul class="cqs card" data-noeur>' + checks.join('') + '</ul>');
+
+    // 2) El camino del dinero: banco → caja → gastos (en euros redondos, para que quepa).
+    const eur0 = (v) => U.money(Math.round(v), 'EUR').replace(/,00(?=\D*$)/, '');
+    html += '<div class="cflow" data-noeur><div class="cflow__box"><small>572 · Bancos</small><b class="mono">' + eur0(b.total) + '</b><span>salido de tu cuenta</span></div><span class="cflow__arrow" aria-hidden="true">→</span>' +
+      '<div class="cflow__box"><small>570 · Caja</small><b class="mono">' + yen(c.balance) + '</b><span>te queda en efectivo</span></div><span class="cflow__arrow" aria-hidden="true">→</span>' +
+      '<div class="cflow__box"><small>Gastos</small><b class="mono">' + eur0(sp.total) + '</b><span>apuntados (tuyos)</span></div></div>';
+
+    // 3) 572 Bancos (€)
+    const bankRows = row('💳 Pagos con tarjeta o móvil', '<span class="mono">' + euro(b.card) + '</span>', { sub: n(b.nCard, 'gasto', 'gastos') + ' · los yenes al cambio de la app' }) +
+      row('🏧 Efectivo sacado o cambiado', '<span class="mono">' + euro(b.buys) + '</span>', { sub: yen(c.buysYen) + ' en ' + n(c.nBuys, 'vez', 'veces') + (b.nNoEur ? ' · ' + b.nNoEur + ' sin € apuntado (estimado)' : '') }) +
+      (su.fromCard ? row('🚃 Recargas de la Suica con tarjeta', '<span class="mono">' + euro(b.icCard) + '</span>', { sub: yen(su.fromCard) }) : '') +
+      (b.trOut ? row('↔️ Transferencias a otros viajeros', '<span class="mono">' + euro(b.trOut) + '</span>') : '') +
+      (b.trIn ? row('↔️ Transferencias que te hicieron', '<span class="mono">−' + euro(b.trIn) + '</span>') : '') +
+      row('<strong>Total salido del banco</strong>', '<strong class="mono">' + euro(b.total) + '</strong>', { cls: 'ledger__total' });
+    html += UI.section('572 · Bancos', '<div class="card ledger ledger--bank stack-sm" data-noeur><small class="muted">Lo que ha salido de tu cuenta, en euros.</small>' + bankRows +
+      '<label class="field"><span class="field__label">Lo que dice tu banco (€)</span><input class="input" id="cbIn" inputmode="decimal" placeholder="' + (bc ? String(bc.eur).replace('.', ',') : 'p.ej. ' + Math.round(b.total)) + '" data-input="cuadreBank" autocomplete="off">' +
+      '<span class="field__hint">Suma los cargos del viaje en tu cuenta: tarjeta, cajeros, comisiones (y vuelos o reservas pagados antes, si los apuntaste).</span></label><div id="cbOut"></div></div>');
+
+    // 4) 570 Caja (¥)
+    if (c.active) {
+      const ins = row('🏧 Sacado o cambiado', yE(c.buysYen, R), { sub: n(c.nBuys, 'vez', 'veces') }) + (c.settIn ? row('↔️ Te pagaron en efectivo', yE(c.settIn, R)) : '') + (c.adj.pos ? row('➕ Ajustes al alza', yE(c.adj.pos, R)) : '');
+      const outs = row('💴 Gastos en efectivo', yE(c.spent, R), { sub: n(c.nSpent, 'gasto', 'gastos') }) + (c.toSuica ? row('🚃 Recargas de la Suica', yE(c.toSuica, R)) : '') + (c.settOut ? row('↔️ Pagaste a otros', yE(c.settOut, R)) : '') + (c.adj.neg ? row('➖ Ajustes a la baja', yE(c.adj.neg, R)) : '');
+      html += UI.section('570 · Caja', '<div class="card ledger stack-sm" data-noeur><small class="muted">Tu efectivo en yenes' + (R ? ' · 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥ (' + (d.real ? 'tu cambio real' : 'cambio de la app') + ')' : '') + '.</small>' +
+        '<div class="ledger__grp ledger__grp--in">Entra (debe)</div>' + ins + '<div class="ledger__grp ledger__grp--out">Sale (haber)</div>' + outs +
+        row('<strong>Deberías llevar</strong>', '<strong>' + yE(c.balance, R) + '</strong>', { cls: 'ledger__total' + (c.balance < 0 ? ' is-neg' : '') }) +
+        '<label class="field"><span class="field__label">Arqueo: ¿cuánto llevas ahora? (¥)</span><input class="input" id="cqIn" inputmode="numeric" placeholder="' + (cc ? String(cc.real) : 'Cuenta billetes y monedas') + '" data-input="cuadreCount" autocomplete="off"></label><div id="cqOut"></div>' +
+        (cc ? '<small class="faint">Último arqueo: ' + fmtWhen(cc.ts) + ' · contaste ' + yen(cc.real) + '</small>' : '') + '</div>');
+    } else html += UI.section('570 · Caja', UI.card('<p class="muted small">Aún no has apuntado efectivo. Apunta lo que sacas en el cajero (y lo que te costó en €) para cuadrar la caja.</p>' + UI.btn('Apuntar efectivo', { icon: 'plus', size: 'sm', data: { act: 'walletIn', w: 'cash' } }), { cls: 'stack-sm' }));
+
+    // 5) Suica: lo mismo, más corto.
+    if (su.active) {
+      html += UI.section(su.name, '<div class="card ledger stack-sm" data-noeur>' +
+        '<div class="ledger__grp ledger__grp--in">Entra</div>' + (su.fromCash ? row('💴 Recargas en efectivo', yE(su.fromCash, AR)) : '') + (su.fromCard ? row('💳 Recargas con tarjeta', yE(su.fromCard, AR)) : '') + (su.fromOther ? row('Saldo inicial y otras', yE(su.fromOther, AR)) : '') + (su.adj.pos ? row('➕ Ajustes', yE(su.adj.pos, AR)) : '') +
+        '<div class="ledger__grp ledger__grp--out">Sale</div>' + row('🚃 Pagos con la tarjeta', yE(su.spent, AR), { sub: n(su.nSpent, 'gasto', 'gastos') }) + (su.adj.neg ? row('➖ Ajustes (trayectos sin apuntar)', yE(su.adj.neg, AR)) : '') +
+        row('<strong>Saldo</strong>', '<strong>' + yE(su.balance, AR) + '</strong>', { cls: 'ledger__total' + (su.balance < 0 ? ' is-neg' : '') }) +
+        '<div class="row">' + UI.btn('Comprobar saldo real', { size: 'sm', variant: 'ghost', icon: 'refresh', data: { act: 'suicaAdjust' } }) + '</div></div>');
+    }
+
+    // 6) Gasto total en € (lo tuyo), con el cambio usado.
+    const spRows = row('💳 Tarjeta y móvil', '<span class="mono">' + euro(sp.card) + '</span>') +
+      row('💴 Efectivo', sp.cash === null ? '—' : '<span class="mono">' + euro(sp.cash) + '</span>', { sub: yen(c.spent) + (R ? ' · a 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥ (' + (d.real ? 'tu cambio real de los cajeros' : 'cambio de la app') + ')' : '') }) +
+      (su.spent ? row('🚃 Suica', sp.ic === null ? '—' : '<span class="mono">' + euro(sp.ic) + '</span>', { sub: yen(su.spent) + ' · al cambio de la app' }) : '') +
+      (sp.nOther ? row('• Otras formas de pago', '<span class="mono">' + euro(sp.other) + '</span>', { sub: n(sp.nOther, 'gasto', 'gastos') + ' (no pasan ni por el banco ni por la caja)' }) : '') +
+      (sp.nNone ? row('❓ Sin forma de pago', '<span class="mono">' + euro(sp.none) + '</span>', { sub: n(sp.nNone, 'gasto', 'gastos'), cls: 'is-warn' }) : '') +
+      row('<strong>Total gastado</strong>', '<strong class="mono">' + euro(sp.total) + '</strong>', { cls: 'ledger__total' });
+    const fx = d.fx === null ? '' : '<small class="' + (d.fx > 0.5 ? 'warn' : 'muted') + '">' + (Math.abs(d.fx) < 0.5 ? 'Tu efectivo te salió al cambio oficial.' : 'El efectivo te costó ' + euro(Math.abs(d.fx)) + (d.fx > 0 ? ' más' : ' menos') + ' que al cambio oficial (comisiones y cambio del cajero o la casa de cambio).') + '</small>';
+    html += UI.section('Gasto total en €', '<div class="card ledger stack-sm" data-noeur>' + spRows + fx + (sp.unconv ? '<small class="warn">' + n(sp.unconv, 'gasto no se puede', 'gastos no se pueden') + ' pasar a euros (falta el tipo de cambio).</small>' : '') + '</div>');
+    // 7) Día a día: banco, caja (y cómo queda al acabar el día) y lo gastado. Tocar un día abre sus gastos.
+    if (d.days.length) {
+      const today = S.today().now.date, off = s.trip.timezoneOffsetMinutes || 540;
+      const ccDay = cc ? U.tripNow(off, '', '', cc.ts).date : null, bcDay = bc ? U.tripNow(off, '', '', bc.ts).date : null;
+      const list = st.expSort === 'desc' ? d.days.slice().reverse() : d.days;
+      const sgn = (v) => (v ? '<span class="success">+' + yen(v) + '</span>' : '');
+      html += UI.section('Día a día', '<div class="cdays" data-noeur>' + list.map(function (x) {
+        const neg = c.active && x.cashEnd < 0;
+        const cajaTxt = x.cashIn || x.cashOut ? '💴 ' + [sgn(x.cashIn), x.cashOut ? '<span class="accent">−' + yen(x.cashOut) + '</span>' : ''].filter(Boolean).join(' ') + ' · ' : '';
+        const marks = (x.firstNeg ? '<small class="cday__mark is-bad">⚠ Aquí la caja se queda en negativo</small>' : '') + (x.adj ? '<small class="cday__mark">Ajuste de caja: ' + (x.adj > 0 ? '+' : '−') + yen(Math.abs(x.adj)) + '</small>' : '') +
+          (ccDay === x.date ? '<small class="cday__mark">🧮 Arqueo: contaste ' + yen(cc.real) + (cc.real !== cc.app ? ' (la app decía ' + yen(cc.app) + ')' : ' ✓') + '</small>' : '') +
+          (bcDay === x.date ? '<small class="cday__mark">🏦 Comparado con el banco: ' + euro(bc.eur) + '</small>' : '');
+        return '<button type="button" class="cday' + (neg ? ' is-neg' : '') + (x.date === today ? ' is-today' : '') + '" data-act="expFilter" data-k="date" data-v="' + x.date + '">' +
+          '<span class="cday__top"><strong>' + (x.date === today ? 'Hoy · ' : '') + esc(U.fmtDay(x.date)) + '</strong><span class="mono">' + euro(x.spent) + '</span></span>' +
+          '<small class="cday__line">' + (Math.abs(x.bank) >= 0.005 ? '🏦 ' + euro(x.bank) + ' · ' : '') + cajaTxt + (c.active ? 'caja al acabar <b class="mono' + (neg ? ' accent' : '') + '">' + yen(x.cashEnd) + '</b>' : '') +
+          (x.n ? ' · ' + x.n + (x.n === 1 ? ' gasto' : ' gastos') : '') + '</small>' + marks + '</button>';
+      }).join('') + '</div><small class="faint">Arriba a la derecha, lo gastado ese día en €. 🏦 lo que salió del banco · 💴 lo que entró (+) y salió (−) de la caja. Toca un día para ver sus gastos.</small>');
+    }
+    html += '<p class="faint small">' + (d.me.multi ? 'Sólo cuenta lo tuyo: lo que pagaste tú (y lo que no tiene «quién pagó»). ' : '') + 'Es como en contabilidad: el dinero sale del banco (572) a la caja (570, tu efectivo en yenes) y de ahí a los gastos. Si el arqueo o el banco no cuadran, falta algo por apuntar.</p>';
+    return html;
+  }
+
+  A.cuadreSaveCount = function () {
+    const i = document.getElementById('cqIn'), v = i ? U.parseAmount(i.value) : null;
+    if (v === null) return UI.toast('Escribe cuánto efectivo llevas');
+    const bal = walletInfo('cash').balance;
+    S.setSettings({ cashCount: { real: Math.round(v), app: bal, ts: Date.now() } });
+    UI.toast(Math.round(v) === bal ? 'Arqueo guardado: la caja cuadra' : 'Arqueo guardado: hay un descuadre de ' + yen(Math.abs(Math.round(v) - bal)));
+  };
+  /** Apunta la diferencia del arqueo: si falta dinero, un gasto en efectivo sin justificar; si sobra, una entrada. */
+  A.cuadreFixCount = function () {
+    const i = document.getElementById('cqIn'), v = i ? U.parseAmount(i.value) : null;
+    if (v === null) return UI.toast('Escribe cuánto efectivo llevas');
+    const real = Math.round(v), bal = walletInfo('cash').balance, diff = real - bal, t = S.today(), me = meInfo().me;
+    if (!diff) return A.cuadreSaveCount();
+    if (diff < 0) S.create('expenses', { amount: -diff, currency: 'JPY', category: 'other', paymentMethod: 'cash', description: 'Gastos en efectivo sin apuntar', notes: 'Diferencia del arqueo de caja', date: t.now.date, moment: C.momentAt(t.now.minutes),
+      cityId: t.phase === 'during' && t.city ? t.city.id : undefined, paidById: me && me.id, splitWithIds: me ? [me.id] : [] });
+    else S.create('cashMoves', { kind: 'adjust', amount: diff, date: t.now.date, note: 'Arqueo: dinero sin apuntar' });
+    S.setSettings({ cashCount: { real: real, app: bal, ts: Date.now(), fixed: true } });
+    UI.toast((diff < 0 ? 'Gasto sin justificar de ' + yen(-diff) : 'Entrada de ' + yen(diff)) + ' apuntada · la caja cuadra');
+  };
+  A.cuadreSaveBank = function () {
+    const i = document.getElementById('cbIn'), v = i ? U.parseAmount(i.value) : null;
+    if (v === null) return UI.toast('Escribe lo que dice tu banco');
+    const bk = cuadreData().bank, app = Math.round(bk.total * 100) / 100;
+    S.setSettings({ bankCheck: { eur: v, app: app, tol: Math.round(bk.tol * 100) / 100, ts: Date.now() } });
+    UI.toast(Math.abs(v - app) < 0.5 ? 'Guardado: cuadra con tu banco' : 'Guardado: diferencia de ' + euro(Math.abs(v - app)));
+  };
+  /** La diferencia con el banco (cuando el banco dice más) se apunta como comisiones pagadas con tarjeta. */
+  A.cuadreBankFee = function () {
+    const i = document.getElementById('cbIn'), v = i ? U.parseAmount(i.value) : null;
+    if (v === null) return;
+    const app = Math.round(cuadreData().bank.total * 100) / 100, diff = Math.round((v - app) * 100) / 100, t = S.today(), me = meInfo().me;
+    if (diff < 0.5) return A.cuadreSaveBank();
+    S.create('expenses', { amount: diff, currency: 'EUR', category: 'other', paymentMethod: 'card', description: 'Comisiones y cambio del banco', notes: 'Diferencia con el banco', date: t.now.date, moment: C.momentAt(t.now.minutes),
+      paidById: me && me.id, splitWithIds: me ? [me.id] : [] });
+    S.setSettings({ bankCheck: { eur: v, app: app, tol: 1, ts: Date.now(), fixed: true } });
+    UI.toast('Comisiones de ' + euro(diff) + ' apuntadas · el banco cuadra');
+  };
+
   A.wallet = (el) => walletSheet(el.dataset.w || 'ic');
   A.walletIn = (el) => F.walletMove(el.dataset.w || 'ic');
   // Nombres de la v1.15.0 (por si quedó algún botón con ellos).
@@ -1016,7 +1305,7 @@
     const row = (k, val) => (val ? '<div class="xv__row"><span class="muted">' + k + '</span><span>' + val + '</span></div>' : '');
     const body = '<div class="stack">' +
       '<div class="xv__head"><span class="exp__emoji" style="background:color-mix(in srgb, ' + C.catColor(e.category) + ' 18%, transparent)" aria-hidden="true">' + c[1] + '</span>' +
-        '<div class="grow"><strong class="xv__title">' + esc(e.description || c[0]) + '</strong><small class="muted block">' + esc(U.fmtLong(e.date)) + '</small></div></div>' +
+        '<div class="grow"><strong class="xv__title">' + esc(e.description || c[0]) + '</strong><small class="muted block">' + esc(U.fmtLong(e.date) + (D.MOMENT[e.moment] ? ' · ' + D.MOMENT[e.moment][1] + ' ' + D.MOMENT[e.moment][0].toLowerCase() : '')) + '</small></div></div>' +
       '<div class="xv__amt mono">' + U.money(e.amount, e.currency) + (v !== null ? '<small class="muted block" data-noeur>≈ ' + U.money(v, main) + '</small>' : '') + '</div>' +
       '<div class="xv__rows">' + row('Categoría', esc(c[1] + ' ' + c[0])) + row('Pagado con', pay ? esc(pay[1] + ' ' + pay[0]) : '') + row('Ciudad', city ? esc(city.name) : '') + row('Lugar', e.placeName ? esc(e.placeName) : '') +
         row('Pagó', multi && e.paidById && s.travelers[e.paidById] ? esc(s.travelers[e.paidById].name) : '') +

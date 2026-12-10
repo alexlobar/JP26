@@ -422,9 +422,10 @@ JT.logic = (function () {
   function expensesCsv() {
     const s = S.get();
     const cell = (v) => { const x = v === undefined || v === null ? '' : String(v); return /[",;\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-    const rows = [['Fecha', 'Descripción', 'Categoría', 'Importe', 'Moneda', 'Ciudad', 'Lugar', 'Método de pago', 'Pagó', 'Repartido entre', 'Notas']];
-    Object.values(s.expenses).sort((a, b) => a.date.localeCompare(b.date)).forEach(function (e) {
-      rows.push([e.date, e.description, D.EXPENSE[e.category][0], String(e.amount).replace('.', ','), e.currency, e.cityId && s.cities[e.cityId] ? s.cities[e.cityId].name : '',
+    const rows = [['Fecha', 'Momento', 'Descripción', 'Categoría', 'Importe', 'Moneda', 'Ciudad', 'Lugar', 'Método de pago', 'Pagó', 'Repartido entre', 'Notas']];
+    const cmp = JT.cards && JT.cards.expCompare ? JT.cards.expCompare : (a, b) => a.date.localeCompare(b.date);
+    Object.values(s.expenses).sort(cmp).forEach(function (e) {
+      rows.push([e.date, D.MOMENT[e.moment] ? D.MOMENT[e.moment][0] : '', e.description, D.EXPENSE[e.category][0], String(e.amount).replace('.', ','), e.currency, e.cityId && s.cities[e.cityId] ? s.cities[e.cityId].name : '',
         e.placeName, e.paymentMethod ? D.PAYMENT[e.paymentMethod][0] : '', e.paidById && s.travelers[e.paidById] ? s.travelers[e.paidById].name : '',
         (e.splitWithIds || []).map((id) => s.travelers[id] && s.travelers[id].name).filter(Boolean).join(', '), e.notes]);
     });

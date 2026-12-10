@@ -40,6 +40,8 @@ JT.data = (function () {
     health: ['Farmacia / salud', '💊'], laundry: ['Lavandería', '🧺'], internet: ['Internet / SIM', '📶'], other: ['Otros', '📱']
   };
   const PAYMENT = { cash: ['Efectivo', '💴'], card: ['Tarjeta', '💳'], ic: ['Suica/IC', '🚃'], mobile: ['Móvil (Google/Apple Pay)', '📱'], other: ['Otro', '•'] };
+  /** Momento del día de un gasto: ordena los gastos de un mismo día (mañana → tarde → noche). */
+  const MOMENT = { m: ['Mañana', '☀️'], t: ['Tarde', '🌇'], n: ['Noche', '🌙'] };
   const RESERVATION = {
     hotel: ['Hotel', '🏨'], apartment: ['Apartamento', '🏠'], ryokan: ['Ryokan', '♨️'], hostel: ['Hostal', '🛏️'],
     restaurant: ['Restaurante', '🍜'], train: ['Tren', '🚄'], flight: ['Vuelo', '✈️'], bus: ['Autobús', '🚌'],
@@ -624,7 +626,7 @@ JT.data = (function () {
   }
 
   return {
-    ACTIVITY, PLACE, VISIT_MIN, CUISINE, PRICE, EXPENSE, PAYMENT, RESERVATION, LODGING, isLodging, TRANSPORT, MODE, PRIORITY, NOTE_SCOPE,
+    ACTIVITY, PLACE, VISIT_MIN, CUISINE, PRICE, EXPENSE, PAYMENT, MOMENT, RESERVATION, LODGING, isLodging, TRANSPORT, MODE, PRIORITY, NOTE_SCOPE,
     CHECK_SECTION, MOVE_CHECKLIST, DOC_KIND, CURRENCIES, DEFAULT_SETTINGS, PHRASES, PHRASE_FIXES, FOODS, ALLERGENS, EMERGENCY_NUMBERS, MOOD, emptyCollections, baseContent, sampleTrip, options
   };
 })();

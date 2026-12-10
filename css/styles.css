@@ -1170,3 +1170,60 @@ body[data-view="expenses"] .sec--today .section__title { color: var(--accent); }
 .tprog__bar i { flex: 1; border-radius: 3px; background: var(--dc); }
 .tprog__bar i.is-next { opacity: .28; }
 .tprog__bar i.is-today { transform: scaleY(1.55); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text); border-radius: 2px; }
+
+/* ══ v1.27.0 ═════════════════════════════════════════════════ */
+/* Lista de gastos: cómo está ordenada y el botón para darle la vuelta */
+.fsort { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
+/* Cuadre: lo que cuadra, lo que no y lo que falta por comprobar */
+.cqs { list-style: none; margin: 0; padding: 4px 14px; }
+.cq { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; }
+.cq + .cq { border-top: 1px solid var(--border); }
+.cq__i { font-size: 17px; line-height: 1.3; flex: none; }
+.cq > .grow { min-width: 0; }
+.cq > .grow > strong, .cq > .grow { font-weight: 600; }
+.cq small { font-weight: 400; margin-top: 2px; }
+.cq .btn { margin-top: 6px; }
+.cq--bad > .grow { color: var(--accent); }
+.cq--bad small { color: var(--muted); }
+.cq__res { margin: 0; padding: 9px 12px; border-radius: 10px; font-size: 14px; line-height: 1.4; }
+.cq__res--ok { background: var(--success-soft); color: var(--text); }
+.cq__res--bad { background: var(--accent-soft); color: var(--text); }
+#cqOut:not(:empty), #cbOut:not(:empty) { display: flex; flex-direction: column; gap: 8px; }
+/* El camino del dinero: banco → caja → gastos */
+.cflow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: stretch; gap: 4px; margin: 4px 0 18px; }
+.cflow__box { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); text-align: center; min-width: 0; }
+.cflow__box small { font-size: 11px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: var(--muted); }
+.cflow__box b { font-size: 15px; font-weight: 800; letter-spacing: -.3px; white-space: nowrap; }
+.cflow__box span { font-size: 11.5px; color: var(--muted); line-height: 1.25; }
+.cflow__box:nth-child(1) { border-color: color-mix(in srgb, var(--t-blue) 45%, transparent); background: color-mix(in srgb, var(--t-blue) 8%, var(--surface)); }
+.cflow__box:nth-child(3) { border-color: color-mix(in srgb, var(--t-amber) 45%, transparent); background: color-mix(in srgb, var(--t-amber) 8%, var(--surface)); }
+.cflow__box:nth-child(5) { border-color: color-mix(in srgb, var(--t-green) 45%, transparent); background: color-mix(in srgb, var(--t-green) 8%, var(--surface)); }
+.cflow__arrow { align-self: center; color: var(--faint); font-weight: 700; }
+/* Libro (como una cuenta en T, en columna): entra (debe) / sale (haber) / saldo */
+.ledger__row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 14.5px; }
+.ledger__row > span:first-child { min-width: 0; }
+.ledger__v { text-align: right; white-space: nowrap; }
+.ledger__eur { display: block; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.ledger__grp { margin-top: 4px; font-size: 11.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
+.ledger__grp--in { color: var(--success); }
+.ledger__grp--out { color: var(--accent); }
+.ledger__total { padding-top: 8px; border-top: 1.5px solid var(--border); font-size: 15.5px; }
+.ledger__total.is-neg .ledger__v, .ledger__total.is-neg .ledger__v .mono { color: var(--accent); }
+.ledger__row.is-warn > span:first-child { color: var(--warn); }
+.ledger--bank { border-left: 5px solid var(--t-blue); }
+@media (max-width: 360px) { .cflow { grid-template-columns: 1fr; } .cflow__arrow { transform: rotate(90deg); justify-self: center; } }
+/* ══ v1.28.0 ═════════════════════════════════════════════════ */
+/* Cuadre día a día: una fila por día (toca para ver sus gastos) */
+.cdays { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.cday { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 12px; text-align: left; border-radius: 12px; border: 1px solid var(--border); border-left: 4px solid color-mix(in srgb, var(--t-amber) 55%, transparent); background: var(--surface); color: var(--text); }
+.cday.is-today { border-left-color: var(--accent); }
+.cday.is-neg { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.cday__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cday__top strong { font-size: 14.5px; }
+.cday__top .mono { font-weight: 800; font-size: 15px; white-space: nowrap; }
+.cday__line { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.cday__line b { color: var(--text); }
+.cday__line b.accent, .cday__line .accent { color: var(--accent); }
+.cday__line .success { color: var(--success); }
+.cday__mark { font-size: 12px; color: var(--muted); font-weight: 600; }
+.cday__mark.is-bad { color: var(--accent); }
