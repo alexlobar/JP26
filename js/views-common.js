@@ -163,7 +163,7 @@ JT.cards = (function () {
       (multi && parts.length > 1 ? '<span class="xtag xtag--shared" title="Compartido entre ' + parts.length + '">👥 ' + parts.length + '</span>' : '') + '</span>';
     // Forma de pago · quién pagó (con un punto de su color) · parte de cada uno.
     const mo = D.MOMENT[e.moment];
-    const line2 = [mo ? esc(mo[1] + ' ' + mo[0]) : '', pay ? esc(pay[1] + ' ' + pay[0]) : '', multi && payer ? '<span class="payby"><i style="background:' + esc(payer.color || 'var(--faint)') + '"></i>pagó ' + esc(payer.name) + '</span>' : '',
+    const line2 = [o.showDate && e.date ? '<b class="exp__date">' + esc(U.fmtShort(e.date)) + '</b>' : '', mo ? esc(mo[1] + ' ' + mo[0]) : '', pay ? esc(pay[1] + ' ' + pay[0]) : '', multi && payer ? '<span class="payby"><i style="background:' + esc(payer.color || 'var(--faint)') + '"></i>pagó ' + esc(payer.name) + '</span>' : '',
       parts.length > 1 ? esc('entre ' + parts.length + ': ' + U.money(e.amount / parts.length, e.currency) + ' c/u') : ''].filter(Boolean).join(' · ');
     const locked = e.date < S.today().now.date;
     const cov = JT.cards && JT.cards.coveredOf ? JT.cards.coveredOf(e) : null; // dinero recibido para este gasto
@@ -177,7 +177,7 @@ JT.cards = (function () {
     return '<div class="swipe" data-swipe>' +
       '<div class="swipe__actions"><button type="button" class="swipe__btn" data-act="dupExpense" data-id="' + e.id + '">' + U.icon('copy', 18) + 'Duplicar</button>' +
       '<button type="button" class="swipe__btn swipe__btn--danger" data-act="delExpense" data-id="' + e.id + '">' + U.icon('trash', 18) + 'Eliminar</button></div>' +
-      '<div class="swipe__content exp card--tap" tabindex="0" data-act="editExpense" data-hold="expenseMenu" data-id="' + e.id + '">' +
+      '<div class="swipe__content exp card--tap' + (pay ? ' exp--pay" style="--pay:var(--t-' + (PAY_TONE[e.paymentMethod] || 'slate') + ')' : '') + '" tabindex="0" data-act="editExpense" data-hold="expenseMenu" data-id="' + e.id + '">' +
       '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] + '</span><div class="grow"><strong class="exp__title">' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
       '<div class="exp__amount"><strong class="mono">' + U.money(e.amount, e.currency) + '</strong>' + (mainValue ? '<small class="muted" data-noeur>' + esc(mainValue) + '</small>' : '') + '</div></div></div>';
   }
@@ -425,6 +425,8 @@ JT.cards = (function () {
   /* Color de cada categoría de gasto (mismos tonos que los apartados). */
   const CAT_TONE = { flights: 'blue', hotel: 'violet', transport: 'teal', food: 'orange', shopping: 'pink', tickets: 'red', cafe: 'amber', gifts: 'indigo', health: 'red', laundry: 'teal', internet: 'blue', other: 'slate' };
   const catColor = (cat) => 'var(--t-' + (CAT_TONE[cat] || 'slate') + ')';
+  /* Color de cada forma de pago (franja de los gastos y gráficos de «Por forma de pago»). */
+  const PAY_TONE = { cash: 'amber', card: 'blue', ic: 'green', mobile: 'violet', other: 'slate', none: 'slate' };
 
   /** Total por categoría en la moneda principal, de mayor a menor: [[cat, valor]]. */
   function byCategory(list) {
@@ -762,5 +764,5 @@ JT.cards = (function () {
     });
   }
 
-  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, momentAt, momentGuess, expCompare, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber };
+  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, momentAt, momentGuess, expCompare, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, PAY_TONE, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber };
 })();

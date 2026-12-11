@@ -995,6 +995,7 @@
     const stamps = Object.values(s.stamps || {});
     if (stamps.length) html += UI.section('Sellos · ' + stamps.length, '<div class="sum__chips">' + stamps.map((x) => '<span class="chip chip--static">🔖 ' + esc(x.name) + '</span>').join('') + '</div>');
     html += '<div class="stack-sm">' + UI.btn('Libro del viaje (imprimir o PDF)', { icon: 'book', block: true, data: { act: 'go', to: 'book' } }) +
+      UI.btn('Informe de gastos (imprimir o PDF)', { icon: 'download', block: true, variant: 'secondary', data: { act: 'go', to: 'report' } }) +
       UI.btn('Compartir el resumen', { icon: 'share', block: true, variant: 'secondary', data: { act: 'shareSummary' } }) + '</div>';
     return { html: html };
   };

@@ -1226,4 +1226,57 @@ body[data-view="expenses"] .sec--today .section__title { color: var(--accent); }
 .cday__line b.accent, .cday__line .accent { color: var(--accent); }
 .cday__line .success { color: var(--success); }
 .cday__mark { font-size: 12px; color: var(--muted); font-weight: 600; }
-.cday__mark.is-bad { color: var(--accent); }
+.cday__mark.is-bad { color: var(--accent); }/* ══ v1.29.0 ═════════════════════════════════════════════════ */
+/* Cuadre: registro de movimientos (retiradas, recargas, ajustes), con el aspecto de la lista de gastos */
+.mvsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px; border-left: 5px solid var(--t-green); }
+.mvsum__it { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mvsum__it > small:first-child { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.mvsum__it b { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mvsum__it small.muted { font-size: 11.5px; line-height: 1.3; }
+.mvday { display: flex; flex-direction: column; gap: 8px; }
+.mvday + .mvday { margin-top: 6px; }
+.mvday__h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 2px 0; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.mvday.is-today .mvday__h { color: var(--accent); }
+.mvday__h small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.mvrow { width: 100%; text-align: left; color: var(--text); font: inherit; }
+.exp + .exp.mvrow, .mvday__h + .mvrow { margin-top: 0; }
+.mvrow .exp__amount small { white-space: nowrap; }
+@media (max-width: 360px) { .mvsum { grid-template-columns: 1fr 1fr; } }
+/* ══ v1.30.0 ═════════════════════════════════════════════════ */
+/* Franja de color por forma de pago en cada gasto (mismos colores que «Por forma de pago») */
+.exp.exp--pay { border-left: 5px solid var(--pay); }
+.exp .grow small b.exp__date { color: var(--text); font-weight: 700; }
+.paylegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -2px 2px 8px; font-size: 12px; color: var(--muted); }
+.paylegend span { display: inline-flex; align-items: center; gap: 5px; }
+.paylegend i { width: 5px; height: 14px; border-radius: 3px; display: inline-block; }
+.paylegend i.is-none { background: transparent; border: 1px dashed var(--faint); width: 4px; }
+/* Agrupar la lista por día, ciudad, categoría o forma de pago */
+.fgroupby { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.fgroupby .chips { gap: 6px; }
+.gbar { height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: -2px 0 10px; }
+.gbar i { display: block; height: 100%; border-radius: 3px; }
+/* Informe final de gastos (#/report): tablas que también se imprimen bien */
+.rep__cover { padding: 22px 16px; border-radius: 20px; background: linear-gradient(160deg, var(--t-blue-soft), var(--surface)); border: 1px solid var(--border); text-align: center; }
+.rep__kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; text-align: left; }
+.rep__kpi { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.rep__kpi small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.rep__kpi b { font-size: 19px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rep__kpi span { font-size: 12.5px; color: var(--muted); }
+.rep__t { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }
+.rep__t th { text-align: left; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .3px; color: var(--muted); padding: 6px 4px; border-bottom: 2px solid var(--border); }
+.rep__t td { padding: 7px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rep__t .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rep__t td small { color: var(--muted); font-size: 11.5px; }
+.rep__t tfoot td { font-weight: 800; border-top: 2px solid var(--border); border-bottom: 0; }
+.rep__t tr.is-top td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.rep__t--days td:nth-child(2), .rep__t--days th:nth-child(2) { text-align: left; }
+.rep__dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.rep__note { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+@media (max-width: 380px) { .rep__t { font-size: 12.5px; } .rep__t td, .rep__t th { padding-left: 2px; padding-right: 2px; } }
+@media print {
+  .rep__cover { background: #fff; }
+  .rep__kpi { border-color: #ccc; }
+  .rep__sec { break-inside: auto; }
+  .rep__t tr { break-inside: avoid; }
+  .rep__t td, .rep__t th { border-color: #ccc; }
+}
