@@ -72,11 +72,12 @@ JT.services = (function () {
 
   /**
    * Redondea a la baja los yenes que vale cada moneda y resta 1 o 2 (lo que suele dar la tarjeta o la casa de cambio):
-   * 1 EUR = 177,32 ¥ → 176 ¥ ('down1') o 175 ¥ ('down2'). Sólo se aplica al tipo del BCE; los manuales se usan tal cual.
+   * 1 EUR = 177,32 ¥ → 176 ¥ ('down1'), 175 ¥ ('down2') o 174 ¥ ('down3'). Sólo se aplica al tipo del BCE; los manuales se usan tal cual.
    */
+  const ROUND_DOWN = { down1: 1, down2: 2, down3: 3 };
   function roundYen(perUnit, base, mode) {
-    if (mode !== 'down1' && mode !== 'down2') return perUnit;
-    const up = (yen) => Math.max(1, Math.floor(yen + 1e-9) - (mode === 'down2' ? 2 : 1));
+    if (!ROUND_DOWN[mode]) return perUnit;
+    const up = (yen) => Math.max(1, Math.floor(yen + 1e-9) - ROUND_DOWN[mode]);
     const out = Object.assign({}, perUnit);
     if (base === 'JPY') Object.keys(out).forEach((c) => { out[c] = up(out[c]); });
     else if (out.JPY) out.JPY = 1 / up(1 / out.JPY);

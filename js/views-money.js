@@ -37,7 +37,7 @@
         '<div class="convpage">' + C.quickConverter() +
         (rates ? '<div class="chips convpage__quick">' + quick.map((v) => '<button type="button" class="chip chip--btn" data-act="convQuick" data-v="' + v + '"><span>' + (st.dir === 'jpy' ? U.money(v, 'JPY') : U.money(v, other)) + '</span></button>').join('') + '</div>' : '') +
         (rates ? cmpCard() : '') +
-        '<small class="faint center block">' + (rates ? (rates.source === 'manual' ? 'Tipo manual' : 'Tipo del BCE' + (rates.date ? ' del ' + U.fmtShort(rates.date) : '') + (rates.rounding ? ' · yen a la baja ' + (rates.rounding === 'down2' ? '−2' : '−1') : '')) + '. Funciona sin conexión.' : '') + '</small></div>',
+        '<small class="faint center block">' + (rates ? (rates.source === 'manual' ? 'Tipo manual' : 'Tipo del BCE' + (rates.date ? ' del ' + U.fmtShort(rates.date) : '') + (rates.rounding ? ' · yen a la baja −' + ({ down1: 1, down2: 2, down3: 3 }[rates.rounding] || 1) : '')) + '. Funciona sin conexión.' : '') + '</small></div>',
       mount: function (root) { const i = root.querySelector('.conv__in'); if (i && !st.value) setTimeout(() => i.focus(), 50); }
     };
   };
@@ -116,7 +116,7 @@
     const line = rates ? foreign.map((c) => rateText(c, main, rates)).join(' · ') : foreign.join(', ') + ': sin tipo';
     const msg = rates
       ? (rates.source === 'manual' ? 'Tipo manual' : 'BCE vía Frankfurter' + (rates.date ? ', ' + rates.date : '')) + (rates.source === 'mixed' ? ' + manual' : '') +
-        (rates.rounding ? ' · yen a la baja ' + (rates.rounding === 'down2' ? '−2' : '−1') : '') + (SV.online() ? '' : ' · sin conexión (último guardado)')
+        (rates.rounding ? ' · yen a la baja −' + ({ down1: 1, down2: 2, down3: 3 }[rates.rounding] || 1) : '') + (SV.online() ? '' : ' · sin conexión (último guardado)')
       : 'Conéctate una vez para obtener el tipo de cambio (se guarda para usarlo sin conexión).';
     return UI.banner(rates ? 'neutral' : 'warn', 'swap', line, msg, { action: SV.online() ? UI.btn('Actualizar', { size: 'sm', variant: 'ghost', data: { act: 'refreshRates' } }) : '' });
   }
@@ -938,7 +938,7 @@
         const showRate = function () {
           if (!rr) return;
           const y = U.parseAmount(form.amount.value), e = U.parseAmount(form.eur ? form.eur.value : '');
-          rr.textContent = y && e ? 'Tu tipo real: 1 € = ' + (y / e).toFixed(1).replace('.', ',') + ' ¥' + rateCompare() : 'Lo que das en la casa de cambio o te cobra el banco por el cajero: así ves el cambio real que te hacen.';
+          rr.textContent = y && e ? 'Te lo cobran a 1 € = ' + rateTxt(y / e) + ' ¥' + rateCompare() + '. La diferencia son comisiones: la app sigue usando su cambio.' : 'Lo que te cobra el banco por el cajero (o das en la casa de cambio): así se ve lo que salió del banco y las comisiones.';
         };
         root.querySelectorAll('[data-amount]').forEach((b) => b.addEventListener('click', () => { form.amount.value = b.dataset.amount; showRate(); }));
         form.addEventListener('input', showRate);
@@ -1030,7 +1030,9 @@
     const s = S.get(), mi = meInfo(), rates = SV.rates(), main = s.trip.mainCurrency;
     const mine = (e) => !mi.multi || !e.paidById || e.paidById === mi.id;
     const appRate = rates ? U.convert(1, 'EUR', 'JPY', rates) : null; // yenes por euro
-    const rr = realRate(), cashRate = rr ? rr.rate : appRate;
+    // Un solo tipo de cambio para todo: el de la app (BCE con el redondeo elegido en Ajustes, o el manual).
+    // Lo que te cobró de verdad el cajero sólo cuenta como «lo que salió del banco»; la diferencia son comisiones y cambio.
+    const rr = realRate(), cashRate = appRate;
     const toEur = (amount, cur) => ((cur || 'JPY') === 'EUR' ? Number(amount) || 0 : U.convert(Number(amount) || 0, cur || 'JPY', 'EUR', rates));
     const sum = (list, f) => list.reduce((a, x) => { const v = f(x); return v === null || v === undefined || isNaN(v) ? a : a + v; }, 0);
     const eurOf = (e) => toEur(e.amount, e.currency);
@@ -1067,7 +1069,7 @@
     bank.total = bank.card + bank.buys + bank.icCard + bank.trOut - bank.trIn;
     // Margen para «cuadra salvo el cambio»: un 2 % de lo que no se pagó en euros (lo pagado en € es exacto), mínimo 1 €.
     bank.tol = Math.max(1, 0.02 * Math.max(0, bank.total - sum(card.filter((e) => e.currency === 'EUR'), (e) => Number(e.amount) || 0)));
-    // Gasto total en € por forma de pago (el efectivo al cambio real de tus cajeros, si lo apuntaste).
+    // Gasto total en € por forma de pago, todo al cambio de la app.
     const spend = {
       card: bank.card, cash: cashRate ? caja.spent / cashRate : null, ic: appRate ? suica.spent / appRate : null,
       other: sum(other, eurOf), nOther: other.length, none: sum(none, eurOf), nNone: none.length,
@@ -1113,6 +1115,8 @@
 
   const yen = (v) => U.money(Math.round(v), 'JPY');
   const euro = (v) => U.money(Math.round(v * 100) / 100, 'EUR');
+  /** «173» o «172,4»: yenes por euro sin decimales de más. */
+  const rateTxt = (r) => (Math.abs(r - Math.round(r)) < 0.05 ? String(Math.round(r)) : r.toFixed(1).replace('.', ','));
   const fmtWhen = (ts) => { const d = new Date(ts); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   /** Resultado del arqueo mientras escribes cuánto efectivo llevas. */
   function countOut(raw) {
@@ -1170,7 +1174,7 @@
       else li('bad', '⚠️', 'Diferencia con tu banco: ' + euro(Math.abs(diff)), when + (diff > 0 ? '. Falta apuntar algún pago con tarjeta, cajero o comisión.' : '. Puede haber cargos pendientes.') + later);
     } else li('todo', '👉', 'Compara con tu banco', 'Escribe abajo, en «572 · Bancos», lo que te han cargado en el viaje.');
     if (sp.nNone) li('bad', '⚠️', n(sp.nNone, 'gasto sin «Pagado con»', 'gastos sin «Pagado con»') + ' (' + euro(sp.none) + ')', 'No se sabe si salieron del banco o de la caja, así que no entran en el cuadre.', UI.btn('Ver y completar', { size: 'sm', variant: 'ghost', data: { act: 'expFilter', k: 'paymentMethod', v: '' } }));
-    if (b.nNoEur) li('todo', '👉', n(b.nNoEur, 'cajero o cambio sin «Te costó (€)»', 'cajeros o cambios sin «Te costó (€)»'), 'Apúntalo para saber lo que salió de verdad del banco y tu cambio real. Mientras, se estima' + (R ? ' a 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥' : '') + '.', UI.btn('Ver efectivo', { size: 'sm', variant: 'ghost', data: { act: 'wallet', w: 'cash' } }));
+    if (b.nNoEur) li('todo', '👉', n(b.nNoEur, 'cajero o cambio sin «Te costó (€)»', 'cajeros o cambios sin «Te costó (€)»'), 'Apúntalo para saber lo que salió de verdad del banco (con sus comisiones). Mientras, se estima al cambio de la app' + (R ? ' (1 € = ' + rateTxt(R) + ' ¥)' : '') + '.', UI.btn('Ver efectivo', { size: 'sm', variant: 'ghost', data: { act: 'wallet', w: 'cash' } }));
     if (su.active && su.balance < 0) li('bad', '⚠️', su.name + ' en negativo: ' + yen(su.balance), 'Falta apuntar alguna recarga, o ajusta al saldo real.', UI.btn('Comprobar saldo', { size: 'sm', variant: 'ghost', data: { act: 'suicaAdjust' } }));
     if (!d.rates) li('todo', '👉', 'Sin tipo de cambio', 'Conéctate una vez para descargarlo (o ponlo a mano en Ajustes): sin él no se pueden pasar los yenes a euros.');
     let html = UI.section('¿Cuadra?', '<ul class="cqs card" data-noeur>' + checks.join('') + '</ul>');
@@ -1196,7 +1200,7 @@
     if (c.active) {
       const ins = row('🏧 Sacado o cambiado', yE(c.buysYen, R), { sub: n(c.nBuys, 'vez', 'veces') }) + (c.settIn ? row('↔️ Te pagaron en efectivo', yE(c.settIn, R)) : '') + (c.adj.pos ? row('➕ Ajustes al alza', yE(c.adj.pos, R)) : '');
       const outs = row('💴 Gastos en efectivo', yE(c.spent, R), { sub: n(c.nSpent, 'gasto', 'gastos') }) + (c.toSuica ? row('🚃 Recargas de la Suica', yE(c.toSuica, R)) : '') + (c.settOut ? row('↔️ Pagaste a otros', yE(c.settOut, R)) : '') + (c.adj.neg ? row('➖ Ajustes a la baja', yE(c.adj.neg, R)) : '');
-      html += UI.section('570 · Caja', '<div class="card ledger stack-sm" data-noeur><small class="muted">Tu efectivo en yenes' + (R ? ' · 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥ (' + (d.real ? 'tu cambio real' : 'cambio de la app') + ')' : '') + '.</small>' +
+      html += UI.section('570 · Caja', '<div class="card ledger stack-sm" data-noeur><small class="muted">Tu efectivo en yenes' + (R ? ' · en € al cambio de la app: 1 € = ' + rateTxt(R) + ' ¥' : '') + '.</small>' +
         '<div class="ledger__grp ledger__grp--in">Entra (debe)</div>' + ins + '<div class="ledger__grp ledger__grp--out">Sale (haber)</div>' + outs +
         row('<strong>Deberías llevar</strong>', '<strong>' + yE(c.balance, R) + '</strong>', { cls: 'ledger__total' + (c.balance < 0 ? ' is-neg' : '') }) +
         '<label class="field"><span class="field__label">Arqueo: ¿cuánto llevas ahora? (¥)</span><input class="input" id="cqIn" inputmode="numeric" placeholder="' + (cc ? String(cc.real) : 'Cuenta billetes y monedas') + '" data-input="cuadreCount" autocomplete="off"></label><div id="cqOut"></div>' +
@@ -1214,12 +1218,12 @@
 
     // 6) Gasto total en € (lo tuyo), con el cambio usado.
     const spRows = row('💳 Tarjeta y móvil', '<span class="mono">' + euro(sp.card) + '</span>') +
-      row('💴 Efectivo', sp.cash === null ? '—' : '<span class="mono">' + euro(sp.cash) + '</span>', { sub: yen(c.spent) + (R ? ' · a 1 € = ' + R.toFixed(1).replace('.', ',') + ' ¥ (' + (d.real ? 'tu cambio real de los cajeros' : 'cambio de la app') + ')' : '') }) +
+      row('💴 Efectivo', sp.cash === null ? '—' : '<span class="mono">' + euro(sp.cash) + '</span>', { sub: yen(c.spent) + (R ? ' · al cambio de la app (1 € = ' + rateTxt(R) + ' ¥)' : '') }) +
       (su.spent ? row('🚃 Suica', sp.ic === null ? '—' : '<span class="mono">' + euro(sp.ic) + '</span>', { sub: yen(su.spent) + ' · al cambio de la app' }) : '') +
       (sp.nOther ? row('• Otras formas de pago', '<span class="mono">' + euro(sp.other) + '</span>', { sub: n(sp.nOther, 'gasto', 'gastos') + ' (no pasan ni por el banco ni por la caja)' }) : '') +
       (sp.nNone ? row('❓ Sin forma de pago', '<span class="mono">' + euro(sp.none) + '</span>', { sub: n(sp.nNone, 'gasto', 'gastos'), cls: 'is-warn' }) : '') +
       row('<strong>Total gastado</strong>', '<strong class="mono">' + euro(sp.total) + '</strong>', { cls: 'ledger__total' });
-    const fx = d.fx === null ? '' : '<small class="' + (d.fx > 0.5 ? 'warn' : 'muted') + '">' + (Math.abs(d.fx) < 0.5 ? 'Tu efectivo te salió al cambio oficial.' : 'El efectivo te costó ' + euro(Math.abs(d.fx)) + (d.fx > 0 ? ' más' : ' menos') + ' que al cambio oficial (comisiones y cambio del cajero o la casa de cambio).') + '</small>';
+    const fx = d.fx === null ? '' : '<small class="' + (d.fx > 0.5 ? 'warn' : 'muted') + '">' + (Math.abs(d.fx) < 0.5 ? 'Los cajeros te cobraron lo mismo que el cambio de la app.' : 'Los cajeros te cobraron ' + euro(Math.abs(d.fx)) + (d.fx > 0 ? ' más' : ' menos') + ' que el cambio de la app (comisiones y cambio del cajero o la casa de cambio). Ya está en «572 · Bancos».') + '</small>';
     html += UI.section('Gasto total en €', '<div class="card ledger stack-sm" data-noeur>' + spRows + fx + (sp.unconv ? '<small class="warn">' + n(sp.unconv, 'gasto no se puede', 'gastos no se pueden') + ' pasar a euros (falta el tipo de cambio).</small>' : '') + '</div>');
     // 7) Día a día: banco, caja (y cómo queda al acabar el día) y lo gastado. Tocar un día abre sus gastos.
     if (d.days.length) {

@@ -653,7 +653,7 @@
     const s = S.get(), list = Object.values(s.infoArticles).sort((a, b) => a.order - b.order), rates = SV.rates();
     const jpyEur = U.convert(1, 'JPY', 'EUR', rates);
     const conv = UI.card('<small class="eyebrow muted">💱 CONVERSOR JPY → EUR</small>' + (jpyEur
-      ? '<input class="input" inputmode="decimal" value="1000" data-input="convJpy" data-rate="' + jpyEur + '" aria-label="Yenes"><h2 class="title" id="convOut">' + U.money(1000, 'JPY') + ' ≈ ' + U.money(1000 * jpyEur, 'EUR') + '</h2><div class="conv__ja" id="convJa">' + C.jaPrice(1000) + '</div><small class="faint">' + (rates.source === 'manual' ? 'Tipo manual' : 'BCE' + (rates.date ? ' · ' + rates.date : '') + (rates.rounding ? ' · yen a la baja ' + (rates.rounding === 'down2' ? '−2' : '−1') : '')) + '</small>'
+      ? '<input class="input" inputmode="decimal" value="1000" data-input="convJpy" data-rate="' + jpyEur + '" aria-label="Yenes"><h2 class="title" id="convOut">' + U.money(1000, 'JPY') + ' ≈ ' + U.money(1000 * jpyEur, 'EUR') + '</h2><div class="conv__ja" id="convJa">' + C.jaPrice(1000) + '</div><small class="faint">' + (rates.source === 'manual' ? 'Tipo manual' : 'BCE' + (rates.date ? ' · ' + rates.date : '') + (rates.rounding ? ' · yen a la baja −' + ({ down1: 1, down2: 2, down3: 3 }[rates.rounding] || 1) : '')) + '</small>'
       : '<p class="muted">Sin tipo de cambio: conéctate una vez para descargarlo (se guarda para usarlo sin conexión).</p>'), { tone: 'muted', cls: 'stack-sm' });
     return { html: UI.header({ back: true, title: 'Información útil', actions: UI.iconBtn('plus', 'Nueva ficha', { act: 'newInfo' }) }) +
       UI.banner('neutral', 'info', 'Orientativo, no oficial', 'Verifica normativa y datos vigentes en fuentes oficiales (JNTO, embajada, aerolínea). Puedes editar cada ficha.') + conv +
@@ -1293,7 +1293,7 @@
       }
       case 'Cambio de moneda': {
         const yen = rates ? U.convert(1, t.mainCurrency === 'JPY' ? 'EUR' : t.mainCurrency, 'JPY', rates) : null;
-        return (st.moneyView === 'eur' ? 'Importes en € · ' : '') + ({ down1: 'Yen a la baja −1', down2: 'Yen a la baja −2', exact: 'Yen exacto' }[st.yenRounding] || 'Yen a la baja −1') + (yen ? ' · 1 ' + (t.mainCurrency === 'JPY' ? 'EUR' : t.mainCurrency) + ' = ' + U.money(yen, 'JPY') + (rates.date ? ' (BCE ' + U.fmtShort(rates.date) + ')' : '') : ' · sin tipo de cambio');
+        return (st.moneyView === 'eur' ? 'Importes en € · ' : '') + ({ down1: 'Yen a la baja −1', down2: 'Yen a la baja −2', down3: 'Yen a la baja −3', exact: 'Yen exacto' }[st.yenRounding] || 'Yen a la baja −1') + (yen ? ' · 1 ' + (t.mainCurrency === 'JPY' ? 'EUR' : t.mainCurrency) + ' = ' + U.money(yen, 'JPY') + (rates.date ? ' (BCE ' + U.fmtShort(rates.date) + ')' : '') : ' · sin tipo de cambio');
       }
       case 'Tus tipos': {
         const ct = s.customTypes || {}, all = TYPE_KINDS.reduce((a, k) => a.concat(Object.values(ct[k[0]] || {})), []);
@@ -1384,13 +1384,13 @@
       seg('setMoneyView', st.moneyView === 'eur' ? 'eur' : 'jpy', [['jpy', '¥ grande · € pequeño'], ['eur', '€ grande · ¥ pequeño']]) +
       '<small class="muted">También puedes cambiarlo tocando cualquier importe (fuera de botones) o con ⇄ en Gastos. En los formularios siempre se escribe en yenes.</small>' +
       '<span class="field__label">Redondeo del yen</span>' +
-      UI.filterChips([{ value: 'down1', label: 'A la baja −1 ¥' }, { value: 'down2', label: 'A la baja −2 ¥' }, { value: 'exact', label: 'Exacto' }], st.yenRounding, 'setYenRounding', { scroll: false }) +
+      UI.filterChips([{ value: 'down1', label: 'A la baja −1 ¥' }, { value: 'down2', label: 'A la baja −2 ¥' }, { value: 'down3', label: 'A la baja −3 ¥' }, { value: 'exact', label: 'Exacto' }], st.yenRounding, 'setYenRounding', { scroll: false }) +
       '<small class="muted">Así cuentas menos yenes por euro, como al pagar con tarjeta o cambiar dinero: lo que gastas en yenes se ve un poco más caro en euros, más cerca de lo que te cobran.</small>' +
       '<small class="muted">' + esc(yenRoundingExample(rates, t.mainCurrency)) + '</small>' +
       // Tu tipo real, con los cambios y cajeros en los que apuntaste lo que te costó en euros (Cartera → Efectivo).
-      (C.realRate && C.realRate() ? '<div class="banner banner--neutral">' + U.icon('swap', 20) + '<div class="banner__text"><strong>Tu tipo real: 1 € = ' + C.realRate().rate.toFixed(1).replace('.', ',') + ' ¥</strong><span>' +
-        'Media de ' + C.realRate().n + (C.realRate().n === 1 ? ' cambio' : ' cambios') + ' o cajeros' + esc(C.rateCompare()) + '.</span></div>' +
-        (manualSet ? '' : UI.btn('Usar el mío', { size: 'sm', variant: 'secondary', data: { act: 'useRealRate' } })) + '</div>' : '') +
+      // Sólo informativo: la app no cambia su tipo (la diferencia son comisiones; se ve en Gastos → Cuadre).
+      (C.realRate && C.realRate() ? '<div class="banner banner--neutral">' + U.icon('swap', 20) + '<div class="banner__text"><strong>Los cajeros te cobran a 1 € = ' + C.realRate().rate.toFixed(1).replace('.', ',') + ' ¥</strong><span>' +
+        'Media de ' + C.realRate().n + (C.realRate().n === 1 ? ' cambio' : ' cambios') + ' o cajeros' + esc(C.rateCompare()) + '. La app no cambia su tipo: la diferencia son comisiones (Gastos → Cuadre).</span></div></div>' : '') +
       '<small class="faint">Tipo de referencia del BCE' + (rates && rates.date ? ' del ' + esc(rates.date) : '') + '. Se guarda para usarlo sin conexión.</small>' +
       '<div class="row row--wrap">' + (SV.online() ? UI.btn('Actualizar tipo de cambio', { size: 'sm', variant: 'ghost', icon: 'refresh', data: { act: 'refreshRates' } }) : '') +
         (manualSet ? UI.btn('Volver al tipo del BCE', { size: 'sm', variant: 'ghost', data: { act: 'clearManualRates' } }) : '') + '</div>', { cls: 'stack-sm' }));
@@ -1520,7 +1520,7 @@
   function yenRoundingExample(rates, main) {
     const other = main === 'JPY' ? 'EUR' : main;
     const ex = rates && rates.exact ? U.convert(1, other, 'JPY', { base: rates.base, perUnit: rates.exact }) : null;
-    if (!ex) return 'Ejemplo: si el BCE da 1 EUR = 177,32 ¥, «−1» usa 176 ¥ y «−2» usa 175 ¥.';
+    if (!ex) return 'Ejemplo: si el BCE da 1 EUR = 177,32 ¥, «−1» usa 176 ¥, «−2» usa 175 ¥ y «−3» usa 174 ¥.';
     const used = U.convert(1, other, 'JPY', rates);
     return 'Hoy: 1 ' + other + ' = ' + ex.toFixed(2).replace('.', ',') + ' ¥ en el BCE → la app usa ' + U.money(used, 'JPY').replace('¥', '') + ' ¥.';
   }
