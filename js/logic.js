@@ -179,6 +179,125 @@ JT.logic = (function () {
     return { list: list, transfers: transfers, skipped: skipped };
   }
 
+  /* ── Buscar gastos por importe (v1.33.0) ──────────────────────
+     En el buscador de la Lista (y en la búsqueda global) se puede escribir:
+       1500 · 1.500 · 1500¥ · 20€ · 12,50 € · 2k     → ese importe
+       >5000 · <500 · >=1000 · «más de 5000» · «menos de 20€»
+       1000-3000 · «entre 1000 y 3000»               → entre dos importes
+       ~1500 · «unos 1500»                           → aproximado (±10 %)
+     y mezclarlo con texto: «ramen >1000», «tarjeta 20€».
+     Sin moneda: el importe tal cual (en su moneda) o su valor en la moneda principal;
+     los rangos sin moneda van en la moneda principal (yenes). Con € o ¥, en esa moneda
+     (los demás gastos se convierten al cambio de la app). */
+
+  const UNIT_WORDS = { '€': 'EUR', eur: 'EUR', euro: 'EUR', euros: 'EUR', '¥': 'JPY', '円': 'JPY', yen: 'JPY', yenes: 'JPY', jpy: 'JPY' };
+
+  /** «1.500», «1,5», «1,500», «2k» → posibles valores (1,500 puede ser 1500 o 1,5) y si lleva decimales. */
+  function parseNum(t, unit) {
+    let s = String(t).trim(), mult = 1;
+    if (/k$/i.test(s)) { mult = 1000; s = s.slice(0, -1); }
+    const hasDot = s.indexOf('.') > -1, hasComma = s.indexOf(',') > -1;
+    const out = (vals, dec) => ({ vals: vals.map((v) => v * mult).filter((v) => isFinite(v)), dec: dec && mult === 1 });
+    if (!/^\d[\d.,]*$/.test(s) || /[.,]$/.test(s)) return null;
+    if (hasDot && hasComma) {
+      const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+      const v = Number(s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1));
+      return out([v], true);
+    }
+    if (hasDot) {
+      if (/^\d{1,3}(\.\d{3})+$/.test(s)) return out([Number(s.replace(/\./g, ''))], false); // 1.500 = mil quinientos
+      return /^\d+\.\d+$/.test(s) ? out([Number(s)], true) : null;
+    }
+    if (hasComma) {
+      if (/^\d{1,3}(,\d{3})+$/.test(s)) { // 1,500: mil quinientos o uno coma cinco; en euros, primero lo segundo
+        const th = Number(s.replace(/,/g, '')), de = Number(s.replace(',', '.'));
+        return /^\d{1,3},\d{3}$/.test(s) ? out(unit === 'EUR' ? [de, th] : [th, de], false) : out([th], false);
+      }
+      return /^\d+,\d+$/.test(s) ? out([Number(s.replace(',', '.'))], true) : null;
+    }
+    return out([Number(s)], false);
+  }
+
+  const NUM = '(\\d[\\d.,]*k?)';
+  const TOKEN = new RegExp('^(>=|<=|>|<|~)?([€¥円])?' + NUM + '([€¥円])?(?:-([€¥円])?' + NUM + '([€¥円])?)?$', 'i');
+
+  /** Separa la búsqueda en texto y condiciones de importe. */
+  function parseAmountQuery(raw) {
+    let q = U.normalize(String(raw || '').trim());
+    if (!q) return { text: '', conds: [] };
+    // Formas habladas y espacios que separan lo que va junto.
+    const N = '(?=[€¥円]?\\d)';
+    q = q.replace(/\bentre\s+([€¥円]?\d\S*)\s+y\s+([€¥円]?\d\S*)/g, '$1-$2')
+      .replace(new RegExp('\\b(mas de|mayor(es)? (de|que))\\s+' + N, 'g'), '>').replace(new RegExp('\\b(menos de|menor(es)? (de|que))\\s+' + N, 'g'), '<')
+      .replace(new RegExp('\\b(desde|minimo|min\\.?)\\s+' + N, 'g'), '>=').replace(new RegExp('\\b(hasta|maximo|max\\.?)\\s+' + N, 'g'), '<=')
+      .replace(/\b(unos|unas|sobre|aprox\.?|aproximadamente|alrededor de|cerca de)\s+(?=[€¥円]?\d)/g, '~').replace(/≈\s*/g, '~')
+      .replace(/(\d)\s*[-–]\s*(?=[€¥円]?\d)/g, '$1-').replace(/(>=|<=|>|<|~)\s+(?=[€¥円]?\d)/g, '$1')
+      .replace(/(\d)\s+(€|¥|円|eur(os?)?\b|yen(es)?\b|jpy\b)/g, '$1$2').replace(/([€¥円])\s+(?=\d)/g, '$1');
+    let unitAll = null;
+    const conds = [], text = [];
+    q.split(/\s+/).forEach(function (tok) {
+      if (!tok) return;
+      if (UNIT_WORDS[tok]) { unitAll = UNIT_WORDS[tok]; return; }
+      // «20euros», «1500yenes» → número + unidad
+      const w = tok.match(/^(.*\d)(eur(os?)?|yen(es)?|jpy)$/);
+      if (w) tok = w[1] + (UNIT_WORDS[w[2]] === 'EUR' ? '€' : '¥');
+      const m = tok.match(TOKEN);
+      if (!m) { text.push(tok); return; }
+      const sym = m[2] || m[4] || m[5] || m[7], unit = sym ? (sym === '€' ? 'EUR' : 'JPY') : null;
+      const a = parseNum(m[3], unit), b = m[6] ? parseNum(m[6], unit) : null;
+      if (!a || !a.vals.length || (m[6] && (!b || !b.vals.length))) { text.push(tok); return; }
+      const op = b ? 'range' : m[1] || '=';
+      conds.push({ op: op, a: a.vals, b: b ? b.vals : null, dec: a.dec || (b && b.dec), unit: unit, raw: tok });
+    });
+    conds.forEach((c) => { if (!c.unit && unitAll) c.unit = unitAll; });
+    // Sólo «€» o «yenes»: los gastos en esa moneda.
+    if (unitAll && !conds.length) conds.push({ op: 'cur', a: [0], b: null, dec: false, unit: unitAll, raw: '' });
+    return { text: text.join(' '), conds: conds };
+  }
+
+  /** ¿Cumple el gasto todas las condiciones de importe? */
+  function amountMatch(e, conds, main, rates) {
+    if (!conds.length) return true;
+    const amt = Number(e.amount) || 0;
+    const inCur = (cur) => (e.currency === cur ? amt : U.convert(amt, e.currency, cur, rates));
+    return conds.every(function (c) {
+      // Para comparar y rangos: un solo valor (en la moneda pedida o en la principal).
+      const one = c.unit ? inCur(c.unit) : inCur(main);
+      // Al comparar un 1,500 ambiguo, vale la lectura más lógica (la primera).
+      const A = c.a[0], B = c.b ? c.b[0] : null;
+      if (c.op === 'cur') return e.currency === c.unit;
+      if (c.op === 'range') { if (one === null) return false; const lo = Math.min(A, B), hi = Math.max(A, B); return one >= lo - 0.005 && one <= hi + 0.005; }
+      if (c.op === '>') return one !== null && one > A;
+      if (c.op === '<') return one !== null && one < A;
+      if (c.op === '>=') return one !== null && one >= A - 0.005;
+      if (c.op === '<=') return one !== null && one <= A + 0.005;
+      if (c.op === '~') return one !== null && Math.abs(one - A) <= Math.max(A * 0.1, 0.5);
+      // Igual: el importe tal cual (su moneda) o convertido; si escribes sin decimales, vale el redondeo.
+      return c.a.some(function (v) {
+        const near = (x, exactCur) => x !== null && Math.abs(x - v) < (exactCur || c.dec ? 0.005 : 0.5);
+        if (c.unit) return near(one, e.currency === c.unit);
+        return near(amt, true) || (e.currency !== main && near(inCur(main), false));
+      });
+    });
+  }
+
+  /** Lo que se ha entendido, para enseñarlo debajo del buscador. */
+  function amountQueryText(conds, main) {
+    const m = (v, cur) => U.money(v, cur || main);
+    return conds.map(function (c) {
+      const cur = c.unit || null, A = c.a[0];
+      if (c.op === 'cur') return 'gastos en ' + (cur === 'EUR' ? 'euros' : 'yenes');
+      if (c.op === 'range') return 'entre ' + m(Math.min(A, c.b[0]), cur) + ' y ' + m(Math.max(A, c.b[0]), cur);
+      if (c.op === '>') return 'más de ' + m(A, cur);
+      if (c.op === '<') return 'menos de ' + m(A, cur);
+      if (c.op === '>=') return m(A, cur) + ' o más';
+      if (c.op === '<=') return 'hasta ' + m(A, cur);
+      if (c.op === '~') return 'unos ' + m(A, cur) + ' (±10 %)';
+      const sym = main === 'JPY' ? '¥' : main === 'EUR' ? '€' : main;
+      return c.a.map((v) => (cur ? m(v, cur) : Number.isInteger(v) ? String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 3 }))).join(' o ') + (cur ? '' : ' (en ' + sym + ' o en su moneda)');
+    }).join(' · ');
+  }
+
   /* ── Búsqueda global ──────────────────────────────────────── */
 
   function score(q, fields) {
@@ -212,7 +331,16 @@ JT.logic = (function () {
       push({ kind: 'note', id: n.id, title: n.title || n.body.slice(0, 60), emoji: '🗒️', sub: ref ? 'Nota · ' + ref : 'Nota' }, [n.title, n.body, ref]);
     });
     Object.values(s.reservations).forEach((r) => push({ kind: 'reservation', id: r.id, title: r.name, emoji: D.RESERVATION[r.type][1], sub: [D.RESERVATION[r.type][0], U.fmtShort(r.date), r.time, r.confirmationCode].filter(Boolean).join(' · ') }, [r.name, r.location && r.location.name, r.location && r.location.address, r.notes, r.confirmationCode, city(r.cityId)]));
-    Object.values(s.expenses).forEach((e) => push({ kind: 'expense', id: e.id, title: e.description || D.EXPENSE[e.category][0], emoji: D.EXPENSE[e.category][1], sub: U.money(e.amount, e.currency) + ' · ' + U.fmtShort(e.date) }, [e.description, e.placeName, e.notes, D.EXPENSE[e.category][0], city(e.cityId)]));
+    // Gastos: también por importe («1500», «>5000», «20€», «ramen >1000»).
+    const aq = parseAmountQuery(raw), rates = JT.services.rates(), mainCur = s.trip.mainCurrency;
+    Object.values(s.expenses).forEach(function (e) {
+      const h = { kind: 'expense', id: e.id, title: e.description || D.EXPENSE[e.category][0], emoji: D.EXPENSE[e.category][1], sub: U.money(e.amount, e.currency) + ' · ' + U.fmtShort(e.date) };
+      const fields = [e.description, e.placeName, e.notes, D.EXPENSE[e.category][0], city(e.cityId)];
+      if (!aq.conds.length) return push(h, fields);
+      if (!amountMatch(e, aq.conds, mainCur, rates)) return;
+      if (aq.text && U.normalize(fields.filter(Boolean).join(' ')).indexOf(aq.text) < 0) return;
+      hits.push(Object.assign(h, { score: 5 }));
+    });
     Object.values(s.cities).forEach((c) => push({ kind: 'city', id: c.id, title: c.name, emoji: '🏙️', sub: c.nameJa }, [c.name, c.nameJa]));
     Object.values(s.transports).forEach((t) => push({ kind: 'transport', id: t.id, title: t.origin + ' → ' + t.destination, emoji: D.TRANSPORT[t.kind][1], sub: [D.TRANSPORT[t.kind][0], U.fmtShort(t.date), t.departTime].filter(Boolean).join(' · ') }, [t.origin, t.destination, t.number, t.notes, t.bookingCode].concat((t.stops || []).map((st) => st.place + ' ' + (st.number || '')))));
     return hits.sort((a, b) => b.score - a.score).slice(0, 60);
@@ -493,7 +621,7 @@ JT.logic = (function () {
   }
 
   return {
-    planDay, balances, search, parseImport, parseImportLines, parseShared, matchCity, reminders,
+    planDay, balances, search, parseAmountQuery, amountMatch, amountQueryText, parseImport, parseImportLines, parseShared, matchCity, reminders,
     shareDay, shareReservation, sharePlace, shareExpenses, expensesCsv,
     minutesBetween, stopWait, totalWait, gcalUrl
   };

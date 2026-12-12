@@ -258,7 +258,7 @@
           UI.field('Teléfono', UI.input('phone', r.phone || '', { type: 'tel' }), { optional: true }) + UI.field('URL', UI.input('url', r.url || '', { type: 'url' }), { optional: true }) +
           UI.field('Notas', UI.textarea('notes', r.notes), { optional: true }), !!ex),
       onMount: (form) => C.bindCoords(form, () => { const f = UI.formData(form); return [f.locName || f.name, f.address].filter(Boolean).join(', '); }),
-      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar reserva?', ex.name))) return false; S.remove('reservations', ex.id); if (location.hash.indexOf(ex.id) > -1) history.back(); return true; } : null,
+      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar reserva?', ex.name))) return false; C.delUndo('reservations', ex.id, 'Reserva eliminada'); if (location.hash.indexOf(ex.id) > -1) history.back(); return true; } : null,
       onSave: function (f) {
         const cost = f.cost ? U.parseAmount(f.cost) : undefined;
         if (!f.name) return 'Escribe un nombre';
@@ -341,7 +341,7 @@
           UI.field('Duración total (min)', UI.input('durationMinutes', t.durationMinutes || '', { inputmode: 'numeric' }), { optional: true, hint: 'Trenes: si lo dejas vacío se calcula. Vuelos: escríbela tú (cada hora es local de su aeropuerto).' }) +
           '<div class="row row--top">' + UI.field('Coste', UI.input('cost', t.cost || '', { inputmode: 'decimal' }), { optional: true }) + UI.field('Moneda', UI.chips('currency', D.CURRENCIES.map((c) => ({ value: c, label: c })), t.currency || 'JPY')) + '</div>' +
           UI.field('Notas', UI.textarea('notes', t.notes), { optional: true }), !!ex),
-      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar trayecto?'))) return false; S.remove('transports', ex.id); return true; } : null,
+      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar trayecto?'))) return false; C.delUndo('transports', ex.id, 'Trayecto eliminado'); return true; } : null,
       onMount: function (form) {
         const box = form.querySelector('[data-stops]');
         const refresh = function () {
@@ -430,7 +430,7 @@
         if (!ex) setTimeout(() => ta.focus(), 80);
         form.querySelectorAll('[name="scope"]').forEach((r) => r.addEventListener('change', () => (form.querySelector('.ref-wrap').innerHTML = refSelect(r.value))));
       },
-      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar nota?'))) return false; S.remove('notes', ex.id); return true; } : null,
+      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar nota?'))) return false; C.delUndo('notes', ex.id, 'Nota eliminada'); return true; } : null,
       onSave: function (f) {
         if (!f.body) return 'Escribe la nota';
         if (f.scope !== 'general' && !f.refId) return 'Elige ' + D.NOTE_SCOPE[f.scope][0].toLowerCase();
@@ -507,8 +507,8 @@
   };
   A.clFilter = (el) => { JT.uiState.checklist.filter = el.dataset.value; JT.app.render(); };
   A.toggleItem = (el) => { const i = S.get().checklistItems[el.dataset.id]; S.update('checklistItems', i.id, { done: !i.done }); };
-  A.delItem = (el) => S.remove('checklistItems', el.dataset.id);
-  A.delChecklist = async (el) => { const l = S.get().checklists[el.dataset.id]; if (await UI.confirm('¿Eliminar «' + l.title + '»?', 'Se borrarán sus elementos.')) S.remove('checklists', l.id); };
+  A.delItem = (el) => C.delUndo('checklistItems', el.dataset.id, 'Elemento eliminado');
+  A.delChecklist = async (el) => { const l = S.get().checklists[el.dataset.id]; if (await UI.confirm('¿Eliminar «' + l.title + '»?', 'Se borrarán sus elementos.')) C.delUndo('checklists', l.id, 'Lista eliminada'); };
   A.clReset = async function (el) {
     const l = S.get().checklists[el.dataset.id];
     if (!l || !(await UI.confirm('¿Desmarcar «' + l.title + '»?', 'Todos sus elementos quedarán sin marcar.', { ok: 'Desmarcar', danger: false }))) return;
@@ -631,7 +631,7 @@
         UI.field('Dónde comprarlo', UI.chips('cityId', C.cityOptions(), g.cityId, { allowNone: true, noneLabel: 'Donde sea' }), { optional: true }) +
         UI.chipsMulti('bought', [{ value: '1', label: '✓ Ya comprado' }], g.bought ? ['1'] : []) +
         (ex2 ? UI.listRow({ icon: 'wallet', title: U.money(ex2.amount, ex2.currency), sub: 'Apuntado en Gastos · toca para verlo', data: { act: 'editExpense', id: ex2.id } }) : ''),
-      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar regalo?', ex.idea))) return false; S.remove('gifts', ex.id); return true; } : null,
+      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar regalo?', ex.idea))) return false; C.delUndo('gifts', ex.id, 'Regalo eliminado'); return true; } : null,
       onSave: function (f) {
         const cost = f.cost ? U.parseAmount(f.cost) : undefined;
         if (!f.idea) return 'Escribe una idea';
@@ -671,7 +671,7 @@
     return formSheet({
       id: 'fInfo', title: ex ? 'Editar ficha' : 'Nueva ficha',
       body: '<div class="row row--top"><div style="width:80px">' + UI.field('Icono', UI.input('icon', a.icon)) + '</div>' + UI.field('Título', UI.input('title', a.title)) + '</div>' + UI.field('Contenido', UI.textarea('body', a.body, '', 10)),
-      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar ficha?', ex.title))) return false; S.remove('infoArticles', ex.id); return true; } : null,
+      onDelete: ex ? async () => { if (!(await UI.confirm('¿Eliminar ficha?', ex.title))) return false; C.delUndo('infoArticles', ex.id, 'Ficha eliminada'); return true; } : null,
       onSave: function (f) {
         if (!f.title || !f.body) return 'Escribe título y contenido';
         const data = { icon: f.icon || '📌', title: f.title, body: f.body };
@@ -824,7 +824,7 @@
         window.addEventListener('resize', onRotate);
         root.querySelector('[data-cp]').addEventListener('click', async () => { await SV.copy(p.ja); UI.toast('Copiado'); });
         const rm = root.querySelector('[data-rm]');
-        if (rm) rm.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar frase?', p.es)) { S.remove('phrases', p.id); close(); } });
+        if (rm) rm.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar frase?', p.es)) { C.delUndo('phrases', p.id, 'Frase eliminada'); close(); } });
       } });
   };
   /** 🔊 Lee en japonés con la voz del móvil. */
@@ -1588,7 +1588,7 @@
     S.setSettings({ notificationsEnabled: el.dataset.value === 'on' });
   };
   A.setMe = (el) => { Object.values(S.get().travelers).forEach((x) => x.isMe && S.update('travelers', x.id, { isMe: false })); S.update('travelers', el.dataset.id, { isMe: true }); };
-  A.delTraveler = async (el) => { const x = S.get().travelers[el.dataset.id]; if (await UI.confirm('¿Eliminar a ' + x.name + '?', 'Sus gastos se conservarán sin «quién pagó».')) S.remove('travelers', x.id); };
+  A.delTraveler = async (el) => { const x = S.get().travelers[el.dataset.id]; if (await UI.confirm('¿Eliminar a ' + x.name + '?', 'Sus gastos se conservarán sin «quién pagó».')) C.delUndo('travelers', x.id, x.name + ' eliminado del viaje'); };
   /** Copia de seguridad: en el móvil, Compartir → Drive (.txt); en el ordenador se descarga (.json).
       Sin awaits antes de saveCopy: tiene que ir en el mismo toque del botón. */
   A.exportJson = function () {

@@ -126,7 +126,8 @@ JT.store = (function () {
   }
 
   function emit() { listeners.forEach(function (fn) { fn(state); }); }
-  function commit() { applyCustomTypes(); save(); emit(); }
+  let rev = 0; // sube con cada cambio guardado (para saber si «Deshacer» puede dejarlo todo exacto)
+  function commit() { rev++; applyCustomTypes(); save(); emit(); }
 
   /* ── Tus tipos propios (v1.11.0) ──────────────────────────────
      Se guardan en state.customTypes y se añaden a los catálogos de data.js
@@ -253,6 +254,23 @@ JT.store = (function () {
       Object.keys(s.checklistItems).forEach((k) => { if (s.checklistItems[k].checklistId === id) delete s.checklistItems[k]; });
     }
     commit();
+  }
+
+  /** Borra y devuelve la función de «Deshacer». Si no ha cambiado nada más desde el borrado, todo vuelve exactamente
+      como estaba (también lo tocado en cascada: enlaces, actividades, «quién pagó»…); si no, recupera lo borrado. */
+  function removeUndoable(col, id) {
+    const before = JSON.stringify(state), ent = state[col] && state[col][id] ? JSON.parse(JSON.stringify(state[col][id])) : null;
+    remove(col, id);
+    const at = rev;
+    return function undo() {
+      if (rev === at) { state = JSON.parse(before); commit(); return true; }
+      if (!ent || !state[col] || state[col][id]) return false;
+      state[col][id] = ent;
+      if (LINKED[col]) syncLinked(col, id);
+      if (col === 'activities') reindex(dayActivities(ent.dayId).sort((a, b) => a.order - b.order));
+      commit();
+      return true;
+    };
   }
 
   /* ── Viaje y ajustes ──────────────────────────────────────── */
@@ -658,7 +676,7 @@ JT.store = (function () {
   }
 
   return {
-    load, get, subscribe, create, update, remove, setTrip, setSettings, setEmergency, setTripDates,
+    load, get, subscribe, create, update, remove, removeUndoable, setTrip, setSettings, setEmergency, setTripDates,
     addActivity, updateActivity, toggleDone, duplicateActivity, shiftActivity, sortDayByTime, addReservationFor, linkedDayLabel,
     replaceAll, loadSample, startEmptyTrip, removeSample, exportJson, parseImport,
     addCustomType, updateCustomType, removeCustomType, customTypeUses, CUSTOM_KINDS,

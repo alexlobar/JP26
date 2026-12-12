@@ -127,7 +127,7 @@
       footer: '<div class="row">' + (x ? UI.btn('Eliminar', { variant: 'danger', icon: 'trash', data: { del: '1' } }) : '') + UI.btn('Guardar', { type: 'submit', form: 'fShip', block: true }) + '</div>',
       onMount: function (root) {
         const form = root.querySelector('#fShip'), del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar el envío?', '')) { S.remove('shipments', x.id); close(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar el envío?', '')) { C.delUndo('shipments', x.id, 'Envío eliminado'); close(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -181,7 +181,7 @@
       onMount: function (root) {
         const form = root.querySelector('#fLocker');
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar la taquilla?', l.place || '')) { S.remove('lockers', l.id); close(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar la taquilla?', l.place || '')) { C.delUndo('lockers', l.id, 'Taquilla eliminada'); close(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -1151,7 +1151,7 @@
     ];
     const dir = U.directionsUrl(loc, null, a.transportMode);
     if (dir) items.push({ icon: 'nav', label: 'Cómo llegar', run: () => SV.openUrl(dir) });
-    items.push({ icon: 'trash', label: 'Eliminar', destructive: true, run: async () => { if (await UI.confirm('¿Eliminar actividad?', a.title)) { S.remove('activities', a.id); UI.toast('Actividad eliminada'); if (location.hash.indexOf(a.id) > -1) history.back(); } } });
+    items.push({ icon: 'trash', label: 'Eliminar', destructive: true, run: async () => { if (await UI.confirm('¿Eliminar actividad?', a.title)) { C.delUndo('activities', a.id, 'Actividad eliminada'); if (location.hash.indexOf(a.id) > -1) history.back(); } } });
     UI.menu(a.title, items);
   };
 
@@ -1216,7 +1216,7 @@
         });
         C.bindCoords(form, () => [form.querySelector('[name="locName"]').value, form.querySelector('[name="address"]').value].filter(Boolean).join(', '));
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async function () { if (await UI.confirm('¿Eliminar actividad?', ex.title)) { S.remove('activities', ex.id); close(); UI.toast('Eliminada'); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
+        if (del) del.addEventListener('click', async function () { if (await UI.confirm('¿Eliminar actividad?', ex.title)) { close(); C.delUndo('activities', ex.id, 'Actividad eliminada'); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');

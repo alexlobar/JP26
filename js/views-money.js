@@ -318,7 +318,7 @@
         const upd = () => { const f = UI.formData(form), v = U.parseAmount(f.amount); conv.textContent = v && f.currency !== 'EUR' ? C.eurOf(v, f.currency) : ''; };
         form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar este dinero recibido?', U.money(ex.amount, ex.currency || main))) { S.remove('refunds', ex.id); close(); } });
+        if (del) del.addEventListener('click', async () => { close(); C.delUndo('refunds', ex.id, 'Dinero recibido eliminado · ' + U.money(ex.amount, ex.currency || main)); });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error'), amount = U.parseAmount(f.amount);
@@ -358,11 +358,22 @@
   /* ── Filtros de la lista de gastos (se pueden combinar) ──
      Cuándo, ciudad, día, categoría, forma de pago, quién pagó, tax free, «te lo han pagado» y búsqueda por texto.
      Al tocar una barra del Resumen (categoría, forma de pago, ciudad, día, antes/durante) se abre la lista con ese filtro. */
-  const FILTER_LABEL = { phase: 'Cuándo', cityId: 'Ciudad', date: 'Día', category: 'Categoría', paymentMethod: 'Pagado con', person: 'Le toca a', paidById: 'Pagó', taxFree: 'Tax free', covered: 'Te lo han pagado', q: 'Busca' };
+  const FILTER_LABEL = { phase: 'Cuándo', cityId: 'Ciudad', date: 'Día', category: 'Categoría', paymentMethod: 'Pagado con', person: 'Le toca a', paidById: 'Pagó', mine: 'Quién', share: 'Parte de', taxFree: 'Tax free', covered: 'Te lo han pagado', q: 'Busca' };
+  /* Formas de pago agrupadas (desde el Cuadre): lo que sale del banco, el efectivo en yenes y «lo demás». */
+  const PAY_SET = {
+    'card+mobile': ['💳 Tarjeta y móvil', (e) => e.paymentMethod === 'card' || e.paymentMethod === 'mobile'],
+    cashjpy: ['💴 Efectivo en yenes', (e) => e.paymentMethod === 'cash' && e.currency === 'JPY'],
+    rest: ['• Otras o sin indicar', (e) => ['card', 'mobile', 'cash', 'ic'].indexOf(e.paymentMethod) < 0]
+  };
+  /** «Lo tuyo» como en el Cuadre: lo que pagaste tú y lo que no tiene «quién pagó». */
+  function isMine(e) { const mi = meInfo(); return !mi.multi || !e.paidById || e.paidById === mi.id; }
   function filtersOf() { const st = JT.uiState.expenses; if (st.filter) { st.filters = { [st.filter.k]: st.filter.v }; st.filter = null; } return (st.filters = st.filters || {}); }
   function filterValueLabel(k, v) {
     const s = S.get();
     if (k === 'category') return D.EXPENSE[v] ? D.EXPENSE[v][1] + ' ' + D.EXPENSE[v][0] : v;
+    if (k === 'paymentMethod' && PAY_SET[v]) return PAY_SET[v][0];
+    if (k === 'mine') return 'Pagado por ti';
+    if (k === 'share') return v && s.travelers[v] ? s.travelers[v].name : '¿?';
     if (k === 'paymentMethod') return v ? (D.PAYMENT[v] ? D.PAYMENT[v][1] + ' ' + D.PAYMENT[v][0] : v) : 'Sin forma de pago';
     if (k === 'paidById') return v && s.travelers[v] ? s.travelers[v].name : 'Sin indicar quién pagó';
     if (k === 'person') return v && s.travelers[v] ? s.travelers[v].name : '¿?';
@@ -375,16 +386,22 @@
     return v;
   }
   function applyFilters(list, f) {
-    const s = S.get(), q = f.q ? U.normalize(f.q) : '';
+    const s = S.get(), aq = f.q ? L.parseAmountQuery(f.q) : { text: '', conds: [] }, q = aq.text, main = s.trip.mainCurrency, rates = SV.rates();
     return list.filter(function (e) {
       if (f.phase !== undefined && phaseOf(e) !== f.phase) return false;
-      for (const k of ['cityId', 'date', 'category', 'paymentMethod', 'paidById']) if (f[k] !== undefined && (e[k] || '') !== f[k]) return false;
+      for (const k of ['cityId', 'date', 'category', 'paymentMethod', 'paidById']) if (f[k] !== undefined && !(k === 'paymentMethod' && PAY_SET[f[k]]) && (e[k] || '') !== f[k]) return false;
+      if (f.paymentMethod !== undefined && PAY_SET[f.paymentMethod] && !PAY_SET[f.paymentMethod][1](e)) return false;
+      if (f.mine && !isMine(e)) return false;
+      if (f.share !== undefined && partsOf(e).indexOf(f.share) < 0) return false;
       if (f.person !== undefined && partsOf(e).indexOf(f.person) < 0 && e.paidById !== f.person) return false;
       if (f.taxFree && !e.taxFree) return false;
       if (f.covered && !coveredOf(e)) return false;
-      if (q) {
+      if (q || aq.conds.length) {
         const c = D.EXPENSE[e.category], city = e.cityId && s.cities[e.cityId];
-        if (U.normalize([e.description, e.placeName, e.notes, c && c[0], city && city.name].filter(Boolean).join(' ')).indexOf(q) < 0) return false;
+        const hay = U.normalize([e.description, e.placeName, e.notes, c && c[0], city && city.name].filter(Boolean).join(' '));
+        if (q && hay.indexOf(q) < 0) return false;
+        // Importes: cada condición se cumple por el importe; un número suelto («7») vale también si sale en el texto («Línea 7»).
+        if (!aq.conds.every((cd) => L.amountMatch(e, [cd], main, rates) || (cd.op === '=' && !cd.unit && hay.indexOf(cd.raw) > -1))) return false;
       }
       return true;
     });
@@ -395,6 +412,14 @@
     st.filter = null;
     st.filters = { [el.dataset.k]: el.dataset.v || '' };
     st.tab = 'list';
+    if (location.hash.indexOf('#/expenses') === 0) JT.app.render(); else JT.go('expenses');
+    window.scrollTo(0, 0);
+  };
+  /** Varios filtros a la vez (data-f="k=v;k2=v2"): p.ej. lo que pagó Eva con tarjeta. Abre la Lista. */
+  A.expFilterSet = function (el) {
+    const st = JT.uiState.expenses, f = {};
+    String(el.dataset.f || '').split(';').forEach((p) => { const i = p.indexOf('='); if (i > 0) f[p.slice(0, i)] = p.slice(i + 1); });
+    st.filter = null; st.filters = f; st.tab = 'list';
     if (location.hash.indexOf('#/expenses') === 0) JT.app.render(); else JT.go('expenses');
     window.scrollTo(0, 0);
   };
@@ -522,13 +547,15 @@
     const multi = Object.keys(S.get().travelers).length > 1, pid = multi ? (f.person || f.paidById || '') : '';
     const person = pid && S.get().travelers[pid] ? pid : '';
     // Barra: búsqueda + «Filtros», y los filtros activos como chips que se quitan tocándolos.
-    let head = '<div class="fbar"><label class="search grow"><span class="search__icon">' + U.icon('search', 16) + '</span><input class="input" type="search" placeholder="Buscar gasto, lugar o nota…" value="' + esc(f.q || '') + '" data-input="expSearch" aria-label="Buscar gastos" autocomplete="off" enterkeyhint="search"></label>' +
+    let head = '<div class="fbar"><label class="search grow"><span class="search__icon">' + U.icon('search', 16) + '</span><input class="input" type="search" placeholder="Buscar gasto, lugar, nota o importe…" value="' + esc(f.q || '') + '" data-input="expSearch" aria-label="Buscar gastos" autocomplete="off" enterkeyhint="search"></label>' +
       UI.btn('Filtros' + (keys.length ? ' · ' + keys.length : ''), { icon: 'list', size: 'sm', variant: keys.length ? 'primary' : 'secondary', data: { act: 'expFilters' } }) + '</div>';
     if (keys.length || f.q) {
       head += '<div class="filter-on"><div class="grow"><div class="fchips">' + keys.map((k) => '<button type="button" class="fchip" data-act="expFilterDel" data-k="' + k + '"><small>' + esc(FILTER_LABEL[k] || k) + '</small> ' + esc(filterValueLabel(k, f[k])) + ' ✕</button>').join('') + '</div>' +
         '<strong class="mono ftotal">' + C.moneySum(list).text + '</strong><small class="muted block">' + list.length + ' de ' + nAll + (nAll === 1 ? ' gasto' : ' gastos') + '</small></div>' +
         UI.btn('Quitar', { icon: 'x', size: 'sm', variant: 'ghost', data: { act: 'expFilterClear' } }) + '</div>';
-      if (!list.length) return head + '<p class="muted center">No hay gastos con estos filtros.</p>';
+      const aq = f.q ? L.parseAmountQuery(f.q) : null;
+      if (aq && aq.conds.length) head += '<small class="fsearch-hint" data-noeur>🔎 Importe: <b>' + esc(L.amountQueryText(aq.conds, main)) + '</b>' + (aq.text ? ' · texto «' + esc(aq.text) + '»' : '') + '</small>';
+      if (!list.length) return head + '<p class="muted center">No hay gastos con estos filtros.</p>' + (f.q ? '<p class="faint small center">Puedes buscar importes: <b>1500</b>, <b>20€</b>, <b>&gt;5000</b>, <b>1000-3000</b>, <b>~1500</b> o «ramen &gt;1000».</p>' : '');
       if (person) head += personBlock(list, person, !f.person);
     }
     // Orden cronológico (fecha → mañana/tarde/noche → cuándo se apuntó): de lo más antiguo a lo más reciente,
@@ -654,7 +681,7 @@
       footer: '<div class="row">' + (ex ? UI.btn('Eliminar', { variant: 'danger', icon: 'trash', data: { del: '1' } }) : '') + UI.btn('Guardar', { type: 'submit', form: 'fSettle', block: true }) + '</div>',
       onMount: function (root) {
         const form = root.querySelector('#fSettle'), del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar este pago?', 'La deuda volverá a aparecer.')) { S.remove('settlements', ex.id); close(); } });
+        if (del) del.addEventListener('click', async () => { close(); C.delUndo('settlements', ex.id, 'Pago eliminado: la deuda vuelve a aparecer'); });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error'), amount = U.parseAmount(f.amount);
@@ -678,11 +705,7 @@
   };
   /** Borra sin preguntar y deja unos segundos «Deshacer» (vuelve igual: mismo id, misma fecha de creación). */
   function removeExpenseUndo(e) {
-    const copy = Object.assign({}, e);
-    S.remove('expenses', e.id);
-    UI.toast('Gasto eliminado: ' + (e.description || (D.EXPENSE[e.category] || ['gasto'])[0]) + ' · ' + U.money(e.amount, e.currency), {
-      label: 'Deshacer', run: function () { S.create('expenses', copy); S.update('expenses', copy.id, { createdAt: copy.createdAt }); UI.toast('Gasto recuperado'); }
-    });
+    C.delUndo('expenses', e.id, 'Gasto eliminado: ' + (e.description || (D.EXPENSE[e.category] || ['gasto'])[0]) + ' · ' + U.money(e.amount, e.currency));
   }
   C.removeExpenseUndo = removeExpenseUndo;
   A.delExpense = function (el) {
@@ -985,7 +1008,7 @@
         form.addEventListener('input', showRate);
         showRate();
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm(isAdj ? '¿Eliminar ajuste?' : '¿Eliminar movimiento?', U.money(m.amount, 'JPY'))) { S.remove(cfg.coll, m.id); close(); } });
+        if (del) del.addEventListener('click', async () => { close(); C.delUndo(cfg.coll, m.id, (isAdj ? 'Ajuste eliminado' : 'Movimiento eliminado') + ' · ' + U.money(m.amount, 'JPY')); });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -1188,40 +1211,70 @@
   JT.changes.cuadreCount = (el) => { const o = document.getElementById('cqOut'); if (o) o.innerHTML = countOut(el.value); };
   JT.changes.cuadreBank = (el) => { const o = document.getElementById('cbOut'); if (o) o.innerHTML = bankOut(el.value); };
 
-  /** Partes de lo salido del banco, cada una con su color: [emoji y nombre, €, color, detalle]. */
+  /** Partes de lo salido del banco, cada una con su color:
+      [emoji y nombre, €, color, detalle, qué abre al tocarla (data-*)]. */
   function bankParts(d) {
-    const b = d.bank, c = d.caja, R = d.cashRate, parts = [];
-    if (b.card) parts.push(['💳 Tarjeta y móvil', b.card, 'var(--t-blue)', n2(b.nCard, 'pago', 'pagos')]);
+    const b = d.bank, c = d.caja, R = d.cashRate, parts = [], mine = d.me.multi ? ';mine=1' : '';
+    const moves = (k) => ({ act: 'cuadreGo', to: 'cqMoves', mv: k });
+    if (b.card) parts.push(['💳 Pagos con tarjeta y móvil', b.card, 'var(--t-blue)', n2(b.nCard, 'gasto', 'gastos'), { act: 'expFilterSet', f: 'paymentMethod=card+mobile' + mine }]);
     if (c.nBuys) {
       if (R) {
-        parts.push(['🏧 Efectivo sacado', c.buysYen / R, 'var(--t-amber)', yen(c.buysYen) + ' a 1 € = ' + rateTxt(R) + ' ¥']);
-        if (d.fx !== null && d.fx >= 0.005) parts.push(['🧾 Comisiones del cajero', d.fx, 'var(--t-red)', 'lo que te cobraron de más']);
-        else if (d.fx !== null && d.fx <= -0.005) parts.push(['🧾 Cambio a tu favor', d.fx, 'var(--t-red)', 'te cobraron menos que el cambio de la app']);
-      } else parts.push(['🏧 Efectivo sacado', b.buys, 'var(--t-amber)', yen(c.buysYen)]);
+        parts.push(['🏧 Efectivo sacado en cajeros', c.buysYen / R, 'var(--t-amber)', n2(c.nBuys, 'retirada', 'retiradas') + ' · ' + yen(c.buysYen) + ' a 1 € = ' + rateTxt(R) + ' ¥', moves('atm')]);
+        if (d.fx !== null && d.fx >= 0.005) parts.push(['🧾 Comisiones de los cajeros', d.fx, 'var(--t-red)', 'lo que te cobraron de más sobre el cambio de la app', moves('atm')]);
+        else if (d.fx !== null && d.fx <= -0.005) parts.push(['🧾 Cambio a tu favor', d.fx, 'var(--t-red)', 'te cobraron menos que el cambio de la app', moves('atm')]);
+      } else parts.push(['🏧 Efectivo sacado en cajeros', b.buys, 'var(--t-amber)', yen(c.buysYen), moves('atm')]);
     }
-    if (b.icCard) parts.push(['🚃 Recargas de la Suica', b.icCard, 'var(--t-green)', 'con tarjeta']);
-    if (b.trOut) parts.push(['↔️ Transferencias que hiciste', b.trOut, 'var(--t-violet)', '']);
-    if (b.trIn) parts.push(['↔️ Transferencias que te hicieron', -b.trIn, 'var(--t-violet)', 'vuelven a tu cuenta']);
+    if (b.icCard) parts.push(['🚃 Recargas de la Suica con tarjeta', b.icCard, 'var(--t-green)', yen(d.suica.fromCard), moves('ic')]);
+    if (b.trOut) parts.push(['↔️ Transferencias que hiciste', b.trOut, 'var(--t-violet)', 'a otros viajeros', moves('sett')]);
+    if (b.trIn) parts.push(['↔️ Transferencias que te hicieron', -b.trIn, 'var(--t-violet)', 'vuelven a tu cuenta: restan', moves('sett')]);
     return parts;
   }
-  /** Barra apilada (sólo lo positivo) y filas «● nombre ...... importe» con su %. */
+  const dataAttrs = (o) => Object.keys(o).map((k) => ' data-' + k + '="' + esc(o[k]) + '"').join('');
+  /** Barra apilada (sólo lo positivo) y filas «● nombre ...... importe» con su %. Con p[4], la fila se puede tocar. */
   function partsBlock(parts, total) {
     const pos = parts.filter((p) => p[1] > 0), sumPos = pos.reduce((a, p) => a + p[1], 0);
     return (sumPos > 0 ? '<div class="sbar" aria-hidden="true">' + pos.map((p) => '<i style="width:' + ((p[1] / sumPos) * 100).toFixed(2) + '%;background:' + p[2] + '"></i>').join('') + '</div>' : '') +
-      '<div class="slist">' + parts.map((p) => '<div class="slist__row"><i class="slist__dot" style="background:' + p[2] + '"></i><span class="grow">' + p[0] + (p[3] ? '<small class="muted block">' + p[3] + '</small>' : '') + '</span>' +
-        '<span class="slist__v"><b class="mono">' + (p[1] < 0 ? '−' : '') + euro(Math.abs(p[1])) + '</b>' + (total > 0 && p[1] > 0 ? '<small class="muted">' + C.pctText(p[1], total) + '</small>' : '') + '</span></div>').join('') + '</div>';
+      '<div class="slist">' + parts.map(function (p) {
+        const tag = p[4] ? 'button' : 'div', attrs = p[4] ? ' type="button"' + dataAttrs(p[4]) : '';
+        return '<' + tag + attrs + ' class="slist__row' + (p[4] ? ' slist__row--tap' : '') + '"><i class="slist__dot" style="background:' + p[2] + '"></i><span class="grow">' + p[0] + (p[3] ? '<small class="muted block">' + p[3] + '</small>' : '') + '</span>' +
+          '<span class="slist__v"><b class="mono">' + (p[1] < 0 ? '−' : '') + euro(Math.abs(p[1])) + '</b>' + (total > 0 && p[1] > 0 ? '<small class="muted">' + C.pctText(p[1], total) + '</small>' : '') + '</span>' +
+          (p[4] ? '<span class="slist__go" aria-hidden="true">›</span>' : '') + '</' + tag + '>';
+      }).join('') + '</div>';
   }
-  /** Lo primero del Cuadre: el total salido del banco en grande, desglosado, y lo gastado y lo que queda en caja. */
+  /** Lo tuyo gastado, por categoría (en €), para tocar y ver los gastos. */
+  function spendByCategory(d) {
+    const s = S.get(), rates = SV.rates(), mi = d.me, g = {};
+    Object.values(s.expenses).filter((e) => !mi.multi || !e.paidById || e.paidById === mi.id).forEach(function (e) {
+      const v = e.currency === 'EUR' ? Number(e.amount) || 0 : U.convert(Number(e.amount) || 0, e.currency, 'EUR', rates);
+      if (v === null) return;
+      const k = D.EXPENSE[e.category] ? e.category : 'other';
+      g[k] = g[k] || { v: 0, n: 0 };
+      g[k].v += v; g[k].n++;
+    });
+    return Object.keys(g).map((k) => ({ k: k, v: g[k].v, n: g[k].n })).filter((x) => x.v > 0.004).sort((a, b) => b.v - a.v);
+  }
+  /** Lo primero del Cuadre: el total salido del banco en grande, qué lo forma (cada parte se puede tocar) y lo gastado. */
   function cuadreHero(d) {
-    const b = d.bank, c = d.caja, su = d.suica, R = d.cashRate, sp = d.spend;
-    const tile = (lbl, v, sub, cls) => '<div class="chero__tile' + (cls ? ' ' + cls : '') + '"><small>' + lbl + '</small><b class="mono">' + v + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
+    const b = d.bank, c = d.caja, su = d.suica, R = d.cashRate, sp = d.spend, multi = d.me.multi, parts = bankParts(d);
+    const tile = (lbl, v, sub, cls, data) => '<button type="button" class="chero__tile' + (cls ? ' ' + cls : '') + '"' + dataAttrs(data) + '><small>' + lbl + '</small><b class="mono">' + v + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</button>';
+    const eq = parts.length > 1 ? '<div class="chero__eq mono">' + parts.map((p, i) => (i ? (p[1] < 0 ? ' − ' : ' + ') : '') + euro(Math.abs(p[1]))).join('') + ' = <b>' + euro(b.total) + '</b></div>' : '';
+    const cats = spendByCategory(d), catTot = cats.reduce((a, x) => a + x.v, 0), mine = multi ? ';mine=1' : '';
+    const catBlock = cats.length ? '<details class="chero__cats"' + (cats.length <= 3 ? ' open' : '') + '><summary>🧾 ¿En qué se ha ido? <small class="muted">lo gastado por categoría · toca una para ver sus gastos</small></summary>' +
+      partsBlock(cats.map((x) => [(D.EXPENSE[x.k][1] || '•') + ' ' + esc(D.EXPENSE[x.k][0]), x.v, C.catColor ? C.catColor(x.k) : 'var(--t-slate)', n2(x.n, 'gasto', 'gastos'), { act: 'expFilterSet', f: 'category=' + x.k + mine }]), catTot) + '</details>' : '';
     return '<div class="card chero" data-noeur><div class="chero__head"><small class="chero__lbl">🏦 Total salido de tu banco</small><b class="chero__big mono">' + euro(b.total) + '</b>' +
-      '<small class="muted">' + (d.me.multi ? 'Lo tuyo · ' : '') + '572 · Bancos, en euros</small></div>' +
-      (bankParts(d).length ? partsBlock(bankParts(d), b.total) : '<p class="muted small">Aún no ha salido nada: apunta pagos con tarjeta o lo que sacas en el cajero.</p>') +
-      '<div class="chero__tiles">' + tile('🧾 Gastado', euro(sp.total), d.me.multi ? 'pagado por ti, en €' : 'todo en €') +
-      (c.active ? tile('💴 En caja', yen(c.balance), R ? '≈ ' + euro(c.balance / R) : '', c.balance < 0 ? 'is-neg' : '') : '') +
-      (su.active ? tile('🚃 Suica', yen(su.balance), R ? '≈ ' + euro(su.balance / (d.appRate || R)) : '', su.balance < 0 ? 'is-neg' : '') : '') + '</div></div>';
+      '<small class="chero__what">Todo lo que ha salido de <b>tu cuenta</b> por el viaje' + (multi ? ' (sólo lo tuyo, no lo de los demás)' : '') + ', en euros. Es la suma de estas partes:</small></div>' +
+      (parts.length ? partsBlock(parts, b.total) + eq : '<p class="muted small">Aún no ha salido nada: apunta pagos con tarjeta o lo que sacas en el cajero.</p>') +
+      '<small class="chero__not">✋ No suma los gastos en efectivo ni con la Suica: ese dinero ya salió del banco al sacarlo del cajero o al recargar.</small>' +
+      '<div class="chero__tiles">' + tile('🧾 Gastado', euro(sp.total), multi ? 'pagado por ti' : 'todo en €', '', { act: 'expFilterSet', f: multi ? 'mine=1' : '' }) +
+      (c.active ? tile('💴 En caja', yen(c.balance), R ? '≈ ' + euro(c.balance / R) : '', c.balance < 0 ? 'is-neg' : '', { act: 'cuadreGo', to: 'cqCash' }) : '') +
+      (su.active ? tile('🚃 Suica', yen(su.balance), R ? '≈ ' + euro(su.balance / (d.appRate || R)) : '', su.balance < 0 ? 'is-neg' : '', { act: 'cuadreGo', to: 'cqIc' }) : '') + '</div>' + catBlock + '</div>';
   }
+  /** Bajar a una parte del Cuadre (y, en el registro, con ese tipo de movimiento elegido). */
+  A.cuadreGo = function (el) {
+    if (el.dataset.mv) JT.uiState.cuadreMoves = el.dataset.mv;
+    JT.app.render();
+    setTimeout(function () { const x = document.getElementById(el.dataset.to); if (x) window.scrollTo(0, Math.max(0, x.getBoundingClientRect().top + window.scrollY - 64)); }, 30);
+  };
   /** Lo que ha pagado cada viajero, por forma de pago (en €), y lo que le corresponde. */
   function payByPerson(pid) {
     const s = S.get(), rates = SV.rates(), by = { card: 0, cash: 0, ic: 0, other: 0 };
@@ -1245,26 +1298,43 @@
     const all = Object.values(s.expenses), toMain = (e) => U.convert(e.amount, e.currency, main, rates);
     const r = L.balances(all, ids, toMain, Object.values(s.settlements || {}).map((x) => ({ fromId: x.fromId, toId: x.toId, value: U.convert(x.amount, x.currency || main, main, rates) })));
     const eurM = (v) => (main === 'EUR' ? v : U.convert(v, main, 'EUR', rates));
-    const both = (v) => { const e = eurM(v); return (e === null ? U.money(Math.round(v), main) : euro(e)) + (main !== 'EUR' ? '<small class="muted block">' + U.money(Math.round(v), main) + '</small>' : ''); };
+    const eurTxt = (v) => { const e = eurM(v); return e === null ? U.money(Math.round(v), main) : euro(e); };
+    const both = (v) => eurTxt(v) + (main !== 'EUR' ? '<small class="muted block">' + U.money(Math.round(v), main) + '</small>' : '');
     const noPayer = all.filter((e) => !e.paidById || !s.travelers[e.paidById]).length;
+    const nm = (id) => esc((s.travelers[id] || { name: '?' }).name);
+    // A quién ha dado dinero (from) o quién se lo ha dado (to), según los pagos entre viajeros.
+    const setNames = (id, dir) => { const xs = Object.values(s.settlements || {}).filter((x) => (dir === 'from' ? x.fromId : x.toId) === id).map((x) => (dir === 'from' ? x.toId : x.fromId)); return xs.filter((v, i) => xs.indexOf(v) === i).map(nm).join(' y ') || 'otros'; };
     const cards = Object.values(s.travelers).sort((a, b) => a.createdAt - b.createdAt).map(function (p) {
-      const me = p.isMe, x = payByPerson(p.id), nn = personNums(all, p.id), bal = (r.list.find((y) => y.id === p.id) || { balance: 0 }).balance;
-      const parts = [['💳 Tarjeta y móvil', x.by.card, 'var(--t-blue)', me ? 'sale de tu banco' : 'sale de su banco'], ['💴 Efectivo', x.by.cash, 'var(--t-amber)', x.cashY ? yen(x.cashY) : ''],
-        ['🚃 Suica', x.by.ic, 'var(--t-green)', x.icY ? yen(x.icY) : ''], ['• Otras formas o sin indicar', x.by.other, 'var(--t-slate)', '']].filter((q) => q[1] > 0.004);
-      // A quién debe o quién le debe (de «Para quedar en paz»).
-      const nm = (id) => esc((s.travelers[id] || { name: '?' }).name);
+      const me = p.isMe, x = payByPerson(p.id), rb = r.list.find((y) => y.id === p.id) || { paid: 0, share: 0, sent: 0, got: 0, balance: 0 }, bal = rb.balance, name = esc(p.name);
+      const pf = 'paidById=' + p.id + ';paymentMethod=';
+      const parts = [['💳 Con tarjeta y móvil', x.by.card, 'var(--t-blue)', me ? 'sale de tu banco' : 'sale de su banco', { act: 'expFilterSet', f: pf + 'card+mobile' }],
+        ['💴 En efectivo', x.by.cash, 'var(--t-amber)', x.cashY ? yen(x.cashY) : '', { act: 'expFilterSet', f: pf + 'cash' }],
+        ['🚃 Con la Suica', x.by.ic, 'var(--t-green)', x.icY ? yen(x.icY) : '', { act: 'expFilterSet', f: pf + 'ic' }],
+        ['• De otra forma o sin indicar', x.by.other, 'var(--t-slate)', '', { act: 'expFilterSet', f: pf + 'rest' }]].filter((q) => q[1] > 0.004);
+      // Las cuentas, paso a paso: pagado − su gasto ± lo ya devuelto = lo que queda.
       const owes = r.transfers.filter((y) => y.from === p.id).map((y) => nm(y.to)), owed = r.transfers.filter((y) => y.to === p.id).map((y) => nm(y.from));
-      const st = bal > 0.5 ? [(me ? 'Te ' : 'Le ') + (owed.length === 1 ? 'debe ' + owed[0] : 'deben'), 'success'] : bal < -0.5 ? [(me ? 'Debes' : 'Debe') + (owes.length ? ' a ' + owes.join(' y ') : ''), 'accent'] : ['En paz', 'muted'];
+      const st = bal > 0.5 ? [owed.length === 1 ? owed[0] + (me ? ' te debe' : ' le debe') : (me ? 'Te deben' : 'Le deben'), 'success']
+        : bal < -0.5 ? [(me ? 'Debes' : 'Debe') + (owes.length ? ' a ' + owes.join(' y ') : ''), 'accent'] : ['En paz: nadie debe nada', 'muted'];
+      const diff = rb.paid - rb.share, sentGot = rb.sent - rb.got;
+      const eqRow = (lbl, v, sign) => '<div class="pp__eqrow"><span>' + lbl + '</span><b class="mono">' + (sign && Math.abs(v) >= 0.5 ? (v > 0 ? '+' : '−') : '') + eurTxt(Math.abs(v)) + '</b></div>';
+      const eqHtml = '<div class="pp__eq">' +
+        eqRow(Math.abs(diff) < 0.5 ? 'Ha pagado justo lo suyo' : diff > 0 ? (me ? 'Has adelantado por los demás' : 'Ha adelantado por los demás') : (me ? 'Los demás han pagado por ti' : 'Los demás han pagado por ' + name), diff, true) +
+        (rb.sent >= 0.5 ? eqRow((me ? 'Ya has dado' : 'Ya ha dado') + ' a ' + setNames(p.id, 'from'), rb.sent, true) : '') +
+        (rb.got >= 0.5 ? eqRow((me ? 'Ya te ha dado ' : 'Ya le ha dado ') + setNames(p.id, 'to'), -rb.got, true) : '') + '</div>';
+      const num = (lbl, v, sub, f) => '<button type="button" class="pp__num" data-act="expFilterSet" data-f="' + esc(f) + '"><small>' + lbl + '</small><b class="mono">' + v + '</b><span>' + sub + '</span></button>';
       return '<div class="card pp" style="--pc:' + esc(p.color || 'var(--accent)') + '"><div class="pp__head"><span class="avatar" style="background:' + esc(p.color || 'var(--accent)') + '" aria-hidden="true">' + esc(p.name.charAt(0).toUpperCase()) + '</span>' +
-        '<strong class="grow">' + esc(p.name) + (me ? ' (tú)' : '') + '</strong><small class="muted">' + n2(x.n, 'gasto', 'gastos') + '</small></div>' +
-        '<div class="pp__nums"><div><small>💳 Ha pagado</small><b class="mono">' + euro(x.total) + '</b><span>de su bolsillo</span></div>' +
-        '<div><small>🧾 Le corresponde</small><b class="mono">' + (eurM(nn.share) === null ? '—' : euro(eurM(nn.share))) + '</b><span>su parte</span></div></div>' +
-        (parts.length ? partsBlock(parts, x.total) : '<p class="muted small">No ha pagado nada todavía.</p>') +
+        '<strong class="grow">' + name + (me ? ' (tú)' : '') + '</strong><small class="muted">' + n2(x.n, 'gasto pagado', 'gastos pagados') + '</small></div>' +
+        '<div class="pp__nums">' + num(me ? '💳 Has pagado tú' : '💳 Ha pagado ' + name, eurTxt(rb.paid), (me ? 'de tu dinero' : 'de su dinero') + ', también lo pagado por otros', 'paidById=' + p.id) +
+        num(me ? '🧾 Tu parte del gasto' : '🧾 Parte de ' + name, eurTxt(rb.share), 'lo que le toca de cada gasto', 'share=' + p.id) + '</div>' +
+        (parts.length ? '<small class="pp__sub">' + (me ? 'Cómo has pagado' : 'Cómo ha pagado') + '</small>' + partsBlock(parts, x.total) : '<p class="muted small">No ha pagado nada todavía.</p>') +
         (me ? '<div class="pp__bank"><span>🏦 Salido de tu banco</span><b class="mono">' + euro(d.bank.total) + '</b></div>' : '') +
-        '<div class="pp__bal is-' + st[1] + '"><span>' + st[0] + '</span><b class="mono">' + (Math.abs(bal) < 0.5 ? '—' : both(Math.abs(bal))) + '</b></div></div>';
+        (Math.abs(diff) >= 0.5 || Math.abs(sentGot) >= 0.5 ? eqHtml : '') +
+        '<div class="pp__bal is-' + st[1] + '"><span>' + st[0] + '</span><b class="mono">' + (Math.abs(bal) < 0.5 ? '—' : both(Math.abs(bal))) + '</b></div>' +
+        UI.btn(me ? 'Compartir mis cuentas' : 'Enviar a ' + p.name + ' sus cuentas', { icon: 'share', size: 'sm', variant: 'ghost', block: true, data: { act: 'personShare', id: p.id } }) + '</div>';
     }).join('');
     return UI.section('Por persona', '<div class="stack-sm" data-noeur>' + cards +
-      '<small class="faint">Ha pagado: lo que salió de su bolsillo, pase por donde pase (todo en €, los yenes al cambio de la app). Le corresponde: su parte de los gastos. ' +
+      '<small class="faint"><b>Ha pagado</b>: todo lo que salió de su dinero (tarjeta, efectivo o Suica), aunque fuera para otros. <b>Su parte</b>: lo que le toca de cada gasto, lo que ha disfrutado. ' +
+      'Lo pagado de más o de menos, quitando lo que ya os habéis devuelto, es lo que se debe. Toca cualquier cifra para ver sus gastos. ' +
       'De los demás sólo se ven sus pagos: sus cajeros no se apuntan aquí.' + (noPayer ? ' ' + n2(noPayer, 'gasto sin «quién pagó» no cuenta', 'gastos sin «quién pagó» no cuentan') + ' para nadie.' : '') + '</small></div>',
       UI.btn('Reparto', { size: 'sm', variant: 'ghost', data: { act: 'expTab', value: 'split' } }));
   }
@@ -1326,7 +1396,7 @@
     if (c.active) {
       const ins = row('🏧 Sacado o cambiado', yE(c.buysYen, R), { sub: n(c.nBuys, 'vez', 'veces') }) + (c.settIn ? row('↔️ Te pagaron en efectivo', yE(c.settIn, R)) : '') + (c.adj.pos ? row('➕ Ajustes al alza', yE(c.adj.pos, R)) : '');
       const outs = row('💴 Gastos en efectivo', yE(c.spent, R), { sub: n(c.nSpent, 'gasto', 'gastos') }) + (c.toSuica ? row('🚃 Recargas de la Suica', yE(c.toSuica, R)) : '') + (c.settOut ? row('↔️ Pagaste a otros', yE(c.settOut, R)) : '') + (c.adj.neg ? row('➖ Ajustes a la baja', yE(c.adj.neg, R)) : '');
-      html += UI.section('💴 570 · Caja', '<div class="card ledger ledger--cash stack-sm" data-noeur><small class="muted">Tu efectivo en yenes' + (R ? ' · en € al cambio de la app: 1 € = ' + rateTxt(R) + ' ¥' : '') + '.</small>' +
+      html += '<div id="cqCash"></div>' + UI.section('💴 570 · Caja', '<div class="card ledger ledger--cash stack-sm" data-noeur><small class="muted">Tu efectivo en yenes' + (R ? ' · en € al cambio de la app: 1 € = ' + rateTxt(R) + ' ¥' : '') + '.</small>' +
         '<div class="ledger__grp ledger__grp--in">Entra (debe)</div>' + ins + '<div class="ledger__grp ledger__grp--out">Sale (haber)</div>' + outs +
         row('<strong>Deberías llevar</strong>', '<strong>' + yE(c.balance, R) + '</strong>', { cls: 'ledger__total' + (c.balance < 0 ? ' is-neg' : ''), sub: 'entra − sale' }) +
         '<label class="field"><span class="field__label">Arqueo: ¿cuánto llevas ahora? (¥)</span><input class="input" id="cqIn" inputmode="numeric" placeholder="' + (cc ? String(cc.real) : 'Cuenta billetes y monedas') + '" data-input="cuadreCount" autocomplete="off"></label><div id="cqOut"></div>' +
@@ -1334,11 +1404,11 @@
     } else html += UI.section('💴 570 · Caja', UI.card('<p class="muted small">Aún no has apuntado efectivo. Apunta lo que sacas en el cajero (y lo que te costó en €) para cuadrar la caja.</p>' + UI.btn('Apuntar efectivo', { icon: 'plus', size: 'sm', data: { act: 'walletIn', w: 'cash' } }), { cls: 'stack-sm' }));
 
     // 4 bis) Registro de retiradas y demás movimientos, día a día (como la lista de gastos).
-    html += movesRegister(d);
+    html += '<div id="cqMoves"></div>' + movesRegister(d);
 
     // 5) Suica: lo mismo, más corto.
     if (su.active) {
-      html += UI.section('🚃 ' + su.name, '<div class="card ledger ledger--ic stack-sm" data-noeur>' +
+      html += '<div id="cqIc"></div>' + UI.section('🚃 ' + su.name, '<div class="card ledger ledger--ic stack-sm" data-noeur>' +
         '<div class="ledger__grp ledger__grp--in">Entra</div>' + (su.fromCash ? row('💴 Recargas en efectivo', yE(su.fromCash, AR)) : '') + (su.fromCard ? row('💳 Recargas con tarjeta', yE(su.fromCard, AR)) : '') + (su.fromOther ? row('Saldo inicial y otras', yE(su.fromOther, AR)) : '') + (su.adj.pos ? row('➕ Ajustes', yE(su.adj.pos, AR)) : '') +
         '<div class="ledger__grp ledger__grp--out">Sale</div>' + row('🚃 Pagos con la tarjeta', yE(su.spent, AR), { sub: n(su.nSpent, 'gasto', 'gastos') }) + (su.adj.neg ? row('➖ Ajustes (trayectos sin apuntar)', yE(su.adj.neg, AR)) : '') +
         row('<strong>Saldo</strong>', '<strong>' + yE(su.balance, AR) + '</strong>', { cls: 'ledger__total' + (su.balance < 0 ? ' is-neg' : '') }) +
@@ -1576,6 +1646,89 @@
     return { html: html };
   };
   const nDaysTxt = (n) => n + (n === 1 ? ' día' : ' días');
+
+  /* ── Hoja de una persona (v1.33.0): sólo sus gastos, su parte y lo que debe o le deben.
+     En texto (WhatsApp, Telegram…) o para imprimir / guardar en PDF (#/sheet/<id>). ── */
+  function personSheet(pid) {
+    const s = S.get(), main = s.trip.mainCurrency, rates = SV.rates(), p = s.travelers[pid];
+    if (!p) return null;
+    const ids = Object.keys(s.travelers), all = Object.values(s.expenses), toMain = (v, cur) => U.convert(v, cur || main, main, rates);
+    const r = L.balances(all, ids, (e) => toMain(e.amount, e.currency), Object.values(s.settlements || {}).map((x) => ({ fromId: x.fromId, toId: x.toId, value: toMain(x.amount, x.currency) })));
+    const me = r.list.find((x) => x.id === pid) || { paid: 0, share: 0, sent: 0, got: 0, balance: 0 };
+    const name = (id) => (s.travelers[id] || { name: '?' }).name;
+    // Sus gastos: los que pagó o en los que tiene parte (los que no tienen «quién pagó» no cuentan, como en el Reparto).
+    const rows = all.filter((e) => e.paidById && s.travelers[e.paidById] && (e.paidById === pid || shareOf(e, pid) > 0)).sort(C.expCompare).map(function (e) {
+      const n = partsOf(e).length, total = toMain(e.amount, e.currency), share = toMain(shareOf(e, pid), e.currency);
+      return { e: e, n: n, total: total, share: share || 0, paidBy: e.paidById, mine: e.paidById === pid, eff: (e.paidById === pid ? total || 0 : 0) - (share || 0) };
+    });
+    const setts = Object.values(s.settlements || {}).filter((x) => x.fromId === pid || x.toId === pid).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const owes = r.transfers.filter((x) => x.from === pid), owed = r.transfers.filter((x) => x.to === pid);
+    return { p: p, main: main, me: me, rows: rows, setts: setts, owes: owes, owed: owed, name: name, rates: rates };
+  }
+  const mainEur = (v, main, rates) => (main === 'EUR' ? v : U.convert(v, main, 'EUR', rates));
+  function personSheetText(pid) {
+    const h = personSheet(pid);
+    if (!h) return '';
+    const s = S.get(), main = h.main, nm = h.p.name;
+    const m = (v) => U.money(Math.round(v), main) + (main !== 'EUR' && mainEur(v, main, h.rates) !== null ? ' (' + euro(mainEur(v, main, h.rates)) + ')' : '');
+    const L1 = ['🧾 Cuentas de ' + nm + ' · ' + s.trip.name + ' · ' + U.fmtShort(S.today().now.date), '',
+      '💳 Ha pagado: ' + m(h.me.paid), '🧾 Su parte de los gastos: ' + m(h.me.share), ''];
+    L1.push('Sus gastos (' + h.rows.length + '):');
+    h.rows.forEach(function (x) {
+      const e = x.e, what = e.description || (D.EXPENSE[e.category] || ['Gasto'])[0];
+      L1.push('• ' + U.fmtShort(e.date) + ' · ' + what + ' · ' + U.money(e.amount, e.currency) + (x.n > 1 ? ' entre ' + x.n + ' → su parte ' + U.money(Math.round(x.share), main) : x.share ? ' (todo suyo)' : ' (para otros)') +
+        ' · pagó ' + (x.mine ? nm : h.name(x.paidBy)));
+    });
+    if (h.setts.length) {
+      L1.push('', 'Pagos entre vosotros:');
+      h.setts.forEach((x) => L1.push('• ' + U.fmtShort(x.date) + ' · ' + h.name(x.fromId) + ' → ' + h.name(x.toId) + ' ' + U.money(x.amount, x.currency || main) + (x.method === 'cash' ? ' (efectivo)' : x.method === 'transfer' ? ' (transferencia)' : '')));
+    }
+    L1.push('');
+    if (h.owes.length) h.owes.forEach((x) => L1.push('➡️ ' + nm + ' paga a ' + h.name(x.to) + ' ' + m(x.amount)));
+    else if (h.owed.length) h.owed.forEach((x) => L1.push('⬅️ ' + h.name(x.from) + ' paga a ' + nm + ' ' + m(x.amount)));
+    else L1.push('✅ ' + nm + ' está en paz: no debe nada ni le deben.');
+    return L1.join('\n');
+  }
+  A.personShare = function (el) {
+    const pid = el.dataset.id, p = S.get().travelers[pid];
+    if (!p) return;
+    UI.menu(p.name + ': sus cuentas', [
+      { icon: 'share', label: 'Enviar en texto (WhatsApp…)', run: async function () { const res = await SV.share(personSheetText(pid), 'Cuentas de ' + p.name); if (res === 'copied') UI.toast('Copiado: pégalo en WhatsApp'); } },
+      { icon: 'download', label: 'Ver para imprimir o PDF', run: () => JT.go('sheet/' + pid) }
+    ]);
+  };
+  V.personSheet = function (params) {
+    const h = personSheet(params.id);
+    if (!h) return { html: UI.header({ title: 'Persona no encontrada', back: true }) + UI.empty('👤', 'Esta persona ya no está en el viaje') };
+    const s = S.get(), main = h.main, nm = esc(h.p.name), rates = h.rates;
+    const m = (v) => U.money(Math.round(v), main), mE = (v) => { const x = mainEur(v, main, rates); return x === null ? '—' : euro(x); };
+    const kpi = (label, v, sub, cls) => '<div class="rep__kpi' + (cls ? ' ' + cls : '') + '"><small>' + label + '</small><b class="mono">' + v + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
+    const res = h.owes.length ? h.owes.map((x) => nm + ' paga a ' + esc(h.name(x.to)) + ' <b class="mono">' + m(x.amount) + '</b> (' + mE(x.amount) + ')').join(' · ')
+      : h.owed.length ? h.owed.map((x) => esc(h.name(x.from)) + ' paga a ' + nm + ' <b class="mono">' + m(x.amount) + '</b> (' + mE(x.amount) + ')').join(' · ') : '✅ En paz: no debe nada ni le deben.';
+    let html = UI.header({ back: true, title: 'Cuentas de ' + h.p.name, subtitle: s.trip.name }) +
+      '<div class="book__actions stack-sm">' + UI.btn('Imprimir o guardar en PDF', { icon: 'download', block: true, data: { act: 'printBook' } }) +
+      UI.btn('Enviar en texto', { icon: 'share', block: true, variant: 'secondary', data: { act: 'personShareText', id: h.p.id } }) + '</div>' +
+      '<article class="book rep" data-noeur><header class="rep__cover"><h1 class="book__title">Cuentas de ' + nm + '</h1><p class="book__dates">' + esc(s.trip.name) + ' · ' + esc(U.fmtShort(S.today().now.date)) + '</p>' +
+      '<div class="rep__kpis">' + kpi('💳 Ha pagado', m(h.me.paid), mE(h.me.paid)) + kpi('🧾 Su parte', m(h.me.share), mE(h.me.share)) +
+      kpi(h.me.balance > 0.5 ? '⬅️ Le deben' : h.me.balance < -0.5 ? '➡️ Debe' : '✅ En paz', Math.abs(h.me.balance) < 0.5 ? '—' : m(Math.abs(h.me.balance)), Math.abs(h.me.balance) < 0.5 ? '' : mE(Math.abs(h.me.balance)), 'is-bank') + '</div>' +
+      '<p class="rep__res">' + res + '</p></header>';
+    const th = ['Gasto', 'Total', 'Su parte', 'De más'];
+    html += '<section class="book__sec rep__sec"><h2>Sus gastos (' + h.rows.length + ')</h2>' + (h.rows.length ? '<table class="rep__t rep__t--sheet"><thead><tr>' + th.map((x, i) => '<th' + (i ? ' class="num"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' +
+      h.rows.map((x) => '<tr><td>' + esc(x.e.description || (D.EXPENSE[x.e.category] || ['Gasto'])[0]) + '<small class="block">' + esc(U.fmtShort(x.e.date)) + ' · pagó ' + esc(x.mine ? h.p.name : h.name(x.paidBy)) + (x.n > 1 ? ' · entre ' + x.n : '') + '</small></td>' +
+        '<td class="num">' + U.money(x.e.amount, x.e.currency) + '</td><td class="num">' + (x.share ? m(x.share) : '—') + '</td><td class="num">' + (Math.abs(x.eff) < 0.5 ? '—' : (x.eff > 0 ? '+' : '−') + m(Math.abs(x.eff))) + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td>Total <small class="block">pagado por ' + nm + ': ' + m(h.me.paid) + '</small></td><td class="num"></td><td class="num">' + m(h.me.share) + '</td><td class="num">' + ((h.me.paid - h.me.share) >= 0 ? '+' : '−') + m(Math.abs(h.me.paid - h.me.share)) + '</td></tr></tfoot></table>' : '<p class="muted">Sin gastos.</p>') +
+      '<p class="rep__note">«De más»: lo que pagó menos su parte (+ adelantó por otros, − otros pagaron por ' + nm + '). Los gastos sin «quién pagó» no cuentan.</p></section>';
+    if (h.setts.length) html += '<section class="book__sec rep__sec"><h2>Pagos entre vosotros</h2><table class="rep__t"><thead><tr><th>Día</th><th>De → a</th><th class="num">Importe</th></tr></thead><tbody>' +
+      h.setts.map((x) => '<tr><td>' + esc(U.fmtShort(x.date)) + '</td><td>' + esc(h.name(x.fromId) + ' → ' + h.name(x.toId)) + (x.method === 'cash' ? ' <small>efectivo</small>' : x.method === 'transfer' ? ' <small>transferencia</small>' : '') + '</td><td class="num">' + U.money(x.amount, x.currency || main) + '</td></tr>').join('') + '</tbody></table></section>';
+    html += '<section class="book__sec rep__sec"><h2>Resultado</h2><table class="rep__t"><tbody>' +
+      '<tr><td>Ha pagado de más (o de menos)</td><td class="num">' + ((h.me.paid - h.me.share) >= 0 ? '+' : '−') + m(Math.abs(h.me.paid - h.me.share)) + '</td></tr>' +
+      (h.me.sent >= 0.5 ? '<tr><td>Ya ha dado a otros</td><td class="num">+' + m(h.me.sent) + '</td></tr>' : '') + (h.me.got >= 0.5 ? '<tr><td>Ya le han dado</td><td class="num">−' + m(h.me.got) + '</td></tr>' : '') +
+      '</tbody><tfoot><tr><td>' + (h.me.balance > 0.5 ? 'Le deben' : h.me.balance < -0.5 ? 'Debe' : 'En paz') + '</td><td class="num">' + (Math.abs(h.me.balance) < 0.5 ? '—' : m(Math.abs(h.me.balance)) + ' · ' + mE(Math.abs(h.me.balance))) + '</td></tr></tfoot></table><p class="rep__res">' + res + '</p></section>' +
+      '<footer class="book__foot">Japón Travel · cuentas del ' + esc(U.fmtShort(S.today().now.date)) + (rates && rates.date ? ' · tipo de cambio del ' + esc(U.fmtShort(rates.date)) : '') + '</footer></article>';
+    return { html: html };
+  };
+  A.personShareText = async function (el) { const p = S.get().travelers[el.dataset.id]; if (!p) return; const res = await SV.share(personSheetText(p.id), 'Cuentas de ' + p.name); if (res === 'copied') UI.toast('Copiado: pégalo en WhatsApp'); };
+  C.personSheetText = personSheetText;
 
   A.cuadreSaveCount = function () {
     const i = document.getElementById('cqIn'), v = i ? U.parseAmount(i.value) : null;

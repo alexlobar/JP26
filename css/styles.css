@@ -1344,3 +1344,39 @@ body[data-view="expenses"] .sec--today .section__title { color: var(--accent); }
   .rep__t tfoot td { background: #f1f1f1 !important; }
   .rep__kpi.is-bank { background: #fff; }
 }
+
+/* ── v1.32.0: Cuadre que se puede tocar y «Por persona» más claro ── */
+.chero__what { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.chero__what b { color: var(--text); }
+.chero__eq { font-size: 12.5px; color: var(--muted); text-align: right; padding: 6px 10px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--border); overflow-wrap: anywhere; }
+.chero__eq b { color: var(--text); font-weight: 900; }
+.chero__not { font-size: 12px; color: var(--muted); line-height: 1.35; }
+button.chero__tile { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.chero__tile:active, .slist__row--tap:active, .pp__num:active { transform: scale(.98); }
+.slist__row--tap { width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer; padding: 8px 0; }
+.slist__row--tap + .slist__row, .slist__row + .slist__row--tap { border-top: 1px solid var(--border); }
+.slist__row--tap:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.slist__go { flex: none; font-size: 20px; font-weight: 700; color: var(--faint, var(--muted)); margin-left: -2px; }
+.chero__cats { border-top: 1px solid var(--border); padding-top: 8px; }
+.chero__cats > summary { cursor: pointer; font-weight: 800; font-size: 14.5px; list-style-position: inside; }
+.chero__cats > summary small { display: block; font-weight: 400; font-size: 12px; margin-left: 18px; }
+.chero__cats[open] > summary { margin-bottom: 6px; }
+.pp__num { display: flex; flex-direction: column; gap: 1px; padding: 9px 11px; border-radius: 12px; background: color-mix(in srgb, var(--pc) 9%, var(--surface)); min-width: 0; font: inherit; color: inherit; text-align: left; border: 0; cursor: pointer; }
+.pp__num small { font-size: 11.5px; font-weight: 800; letter-spacing: .2px; color: var(--muted); line-height: 1.25; }
+.pp__num b { font-size: 21px; font-weight: 900; letter-spacing: -.4px; white-space: nowrap; }
+.pp__num span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.pp__sub { font-size: 11.5px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: var(--muted); margin-bottom: -6px; }
+.pp__eq { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; border-left: 3px solid var(--border); }
+.pp__eqrow { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); }
+.pp__eqrow b { color: var(--text); }
+@media print { .slist__go { display: none; } }
+.pp__eqrow b { white-space: nowrap; }
+
+/* ── v1.33.0: quién pagó en cada gasto, búsqueda por importe y hoja por persona ── */
+.exp__emoji { position: relative; }
+.exp__who { position: absolute; right: -5px; bottom: -5px; width: 19px; height: 19px; border-radius: 50%; background: var(--pc); color: #fff; font-size: 10.5px; font-style: normal; font-weight: 900; display: grid; place-items: center; line-height: 1; border: 2px solid var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.exp__who.is-none { background: var(--faint, #999); }
+.fsearch-hint { display: block; margin: -2px 2px 8px; font-size: 12.5px; color: var(--muted); }
+.fsearch-hint b { color: var(--text); }
+.rep__res { margin: 8px 0 0; font-size: 15px; font-weight: 700; }
+.rep__t--sheet td:nth-child(2) { white-space: normal; }

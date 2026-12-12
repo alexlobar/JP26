@@ -303,7 +303,7 @@ JT.ui = (function () {
     }
     el.classList.add('is-on');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('is-on'), o && o.label ? 5000 : 2200);
+    toastTimer = setTimeout(() => el.classList.remove('is-on'), o && o.label ? (o.ms || 7000) : 2200);
   }
 
   return {

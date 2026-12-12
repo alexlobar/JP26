@@ -178,7 +178,9 @@ JT.cards = (function () {
       '<div class="swipe__actions"><button type="button" class="swipe__btn" data-act="dupExpense" data-id="' + e.id + '">' + U.icon('copy', 18) + 'Duplicar</button>' +
       '<button type="button" class="swipe__btn swipe__btn--danger" data-act="delExpense" data-id="' + e.id + '">' + U.icon('trash', 18) + 'Eliminar</button></div>' +
       '<div class="swipe__content exp card--tap' + (pay ? ' exp--pay" style="--pay:var(--t-' + (PAY_TONE[e.paymentMethod] || 'slate') + ')' : '') + '" tabindex="0" data-act="editExpense" data-hold="expenseMenu" data-id="' + e.id + '">' +
-      '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] + '</span><div class="grow"><strong class="exp__title">' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
+      '<span class="exp__emoji tone-' + (CAT_TONE[e.category] || 'slate') + '" aria-hidden="true">' + c[1] +
+        // Quién pagó, de un vistazo: su inicial en su color en la esquina (o «?» si falta).
+        (multi ? (payer ? '<i class="exp__who" style="--pc:' + esc(payer.color || 'var(--accent)') + '">' + esc(payer.name.charAt(0).toUpperCase()) + '</i>' : '<i class="exp__who is-none">?</i>') : '') + '</span><div class="grow"><strong class="exp__title">' + esc(e.description || c[0]) + '</strong>' + meta + '</div>' +
       '<div class="exp__amount"><strong class="mono">' + U.money(e.amount, e.currency) + '</strong>' + (mainValue ? '<small class="muted" data-noeur>' + esc(mainValue) + '</small>' : '') + '</div></div></div>';
   }
 
@@ -764,5 +766,11 @@ JT.cards = (function () {
     });
   }
 
-  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, momentAt, momentGuess, expCompare, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, PAY_TONE, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber };
+  /** Borra sin preguntar más y deja unos segundos «Deshacer»: vuelve todo exactamente como estaba. */
+  function delUndo(col, id, msg) {
+    const undo = JT.store.removeUndoable(col, id);
+    JT.ui.toast(msg || 'Eliminado', { label: 'Deshacer', run: function () { JT.ui.toast(undo() ? '↩️ Recuperado' : 'No se ha podido recuperar'); } });
+  }
+
+  return { q, sampleBanner, offlineBanner, isNow, timelineItem, travelLeg, timeline, placeCard, restaurantCard, expenseRow, momentAt, momentGuess, expCompare, reservationCard, transportCard, noteCard, noteRef, quick, tripHub, speakBtn, showcase, typePicker, customTypeSheet, TONE, catColor, PAY_TONE, byCategory, catStack, pctText, cityStrip, quickConverter, cityRanges, byCityGroups, cityJa, clocks, siteTile, cityOptions, moneySum, parseCoords, coordsField, bindCoords, eurOf, addEur, jaPrice, jaNumber, delUndo };
 })();

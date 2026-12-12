@@ -145,7 +145,7 @@
         bindHoursHint(form);
         C.bindCoords(form, () => { const f = UI.formData(form); return [f.name, f.cityId && s.cities[f.cityId] ? s.cities[f.cityId].name : ''].filter(Boolean).join(', '); });
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar lugar?', 'Las actividades que lo usan conservarán su ubicación.')) { S.remove('places', ex.id); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar lugar?', 'Las actividades que lo usan conservarán su ubicación.')) { C.delUndo('places', ex.id, 'Lugar eliminado'); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -214,7 +214,7 @@
       footer: '<div class="row">' + (ex ? UI.btn('Eliminar', { variant: 'danger', icon: 'trash', data: { del: '1' } }) : '') + UI.btn('Guardar', { type: 'submit', form: 'fStamp', block: true }) + '</div>',
       onMount: function (root) {
         const form = root.querySelector('#fStamp'), del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar el sello?', ex.name)) { S.remove('stamps', ex.id); close(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar el sello?', ex.name)) { C.delUndo('stamps', ex.id, 'Sello eliminado'); close(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -289,7 +289,7 @@
       onMount: function (root) {
         const form = root.querySelector('#fFood');
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar comida?', ex.name)) { S.remove('foods', ex.id); close(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar comida?', ex.name)) { C.delUndo('foods', ex.id, 'Comida eliminada'); close(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const d = UI.formData(form), err = form.querySelector('.error');
@@ -362,7 +362,7 @@
         bindHoursHint(form);
         C.bindCoords(form, () => { const f = UI.formData(form); return [f.name, f.neighborhood, f.cityId && s.cities[f.cityId] ? s.cities[f.cityId].name : ''].filter(Boolean).join(', '); });
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar restaurante?', ex.name)) { S.remove('restaurants', ex.id); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar restaurante?', ex.name)) { C.delUndo('restaurants', ex.id, 'Restaurante eliminado'); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
@@ -448,7 +448,7 @@
         const form = root.querySelector('#fCity');
         C.bindCoords(form, () => form.querySelector('[name="name"]').value + ', Japón');
         const del = root.querySelector('[data-del]');
-        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar ' + ex.name + '?', 'Los lugares, días y gastos quedarán sin ciudad.')) { S.remove('cities', ex.id); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
+        if (del) del.addEventListener('click', async () => { if (await UI.confirm('¿Eliminar ' + ex.name + '?', 'Los lugares, días y gastos quedarán sin ciudad.')) { C.delUndo('cities', ex.id, ex.name + ' eliminada'); close(); if (location.hash.indexOf(ex.id) > -1) history.back(); } });
         form.addEventListener('submit', function (ev) {
           ev.preventDefault();
           const f = UI.formData(form), err = form.querySelector('.error');
