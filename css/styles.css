@@ -1280,3 +1280,67 @@ body[data-view="expenses"] .sec--today .section__title { color: var(--accent); }
   .rep__t tr { break-inside: avoid; }
   .rep__t td, .rep__t th { border-color: #ccc; }
 }
+/* ══ v1.31.0 ═════════════════════════════════════════════════ */
+/* Cuadre: lo primero, el total salido del banco en grande y desglosado */
+.chero { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-left: 6px solid var(--t-blue); background: color-mix(in srgb, var(--t-blue) 6%, var(--surface)); margin-bottom: 4px; }
+.chero__head { display: flex; flex-direction: column; gap: 2px; }
+.chero__lbl { font-size: 12px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.chero__big { font-size: 34px; font-weight: 900; letter-spacing: -.8px; line-height: 1.1; }
+.chero__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.chero__tile { display: flex; flex-direction: column; gap: 1px; padding: 9px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.chero__tile small { font-size: 11.5px; font-weight: 700; color: var(--muted); line-height: 1.25; }
+.chero__tile b { font-size: 17px; font-weight: 800; white-space: nowrap; }
+.chero__tile span { font-size: 12px; color: var(--muted); }
+.chero__tile.is-neg b { color: var(--accent); }
+/* Barra apilada y filas «● nombre … importe %» (banco y cada persona) */
+.sbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-2); gap: 2px; }
+.sbar i { display: block; height: 100%; min-width: 3px; }
+.slist { display: flex; flex-direction: column; }
+.slist__row { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14.5px; }
+.slist__row + .slist__row { border-top: 1px solid var(--border); }
+.slist__row > .grow { min-width: 0; }
+.slist__row small.block { font-size: 12px; }
+.slist__dot { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.slist__v { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+.slist__v b { font-size: 16px; font-weight: 800; }
+.slist__v small { font-size: 11.5px; }
+/* Por persona */
+.pp { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-left: 6px solid var(--pc); }
+.pp__head { display: flex; align-items: center; gap: 10px; }
+.pp__head strong { font-size: 17px; }
+.pp__nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pp__nums > div { display: flex; flex-direction: column; gap: 1px; padding: 9px 11px; border-radius: 12px; background: color-mix(in srgb, var(--pc) 9%, var(--surface)); min-width: 0; }
+.pp__nums small { font-size: 11.5px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: var(--muted); }
+.pp__nums b { font-size: 21px; font-weight: 900; letter-spacing: -.4px; white-space: nowrap; }
+.pp__nums span { font-size: 12px; color: var(--muted); }
+.pp__bank, .pp__bal { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 12px; font-weight: 700; }
+.pp__bank { background: color-mix(in srgb, var(--t-blue) 12%, var(--surface)); }
+.pp__bank b, .pp__bal b { font-size: 17px; font-weight: 800; text-align: right; }
+.pp__bal { background: var(--surface-2); }
+.pp__bal.is-success { background: var(--success-soft); }
+.pp__bal.is-success b { color: var(--success); }
+.pp__bal.is-accent { background: var(--accent-soft); }
+.pp__bal.is-accent b { color: var(--accent); }
+.pp__bal b small { font-weight: 600; color: var(--muted); }
+/* Cuentas (572, 570, Suica, gasto total): cada una con su color y el total en una franja destacada */
+.ledger { --lc: var(--border); border-left: 5px solid var(--lc); }
+.ledger--bank { --lc: var(--t-blue); }
+.ledger--cash { --lc: var(--t-amber); }
+.ledger--ic { --lc: var(--t-green); }
+.ledger--spend { --lc: var(--t-violet); }
+.ledger__row { padding: 3px 0; }
+.ledger__v .mono { font-weight: 700; }
+.ledger__total { align-items: center; margin: 6px -6px 0; padding: 11px 12px; border-top: 0; border-radius: 12px; background: color-mix(in srgb, var(--lc) 15%, var(--surface)); font-size: 16px; }
+.ledger__total .ledger__v, .ledger__total .ledger__v strong, .ledger__total .ledger__v .mono { font-size: 20px; font-weight: 900; letter-spacing: -.3px; }
+.ledger__total .ledger__eur { font-size: 12.5px; }
+/* Informe: el total del banco destacado y los totales de las tablas en una franja */
+.rep__big { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; margin-bottom: 10px; border-radius: 12px; border-left: 6px solid var(--t-blue); background: color-mix(in srgb, var(--t-blue) 10%, var(--surface)); font-weight: 700; }
+.rep__big b { font-size: 24px; font-weight: 900; white-space: nowrap; }
+.rep__kpi.is-bank { border-color: color-mix(in srgb, var(--t-blue) 50%, transparent); background: color-mix(in srgb, var(--t-blue) 9%, var(--surface)); }
+.rep__t tfoot td { background: var(--surface-2); font-size: 14.5px; padding-top: 9px; padding-bottom: 9px; }
+.rep__t--pay td, .rep__t--pay th { font-size: 12.5px; }
+@media print {
+  .rep__big { background: #fff; border: 1px solid #ccc; border-left: 6px solid #3b6fd8; }
+  .rep__t tfoot td { background: #f1f1f1 !important; }
+  .rep__kpi.is-bank { background: #fff; }
+}
