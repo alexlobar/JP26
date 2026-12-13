@@ -69,6 +69,7 @@ JT.app = (function () {
       t.classList.toggle('is-on', on);
       if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     });
+    backupDot();
     toneHeader(r.view);
     updateFab();
     // Al pasar de un día a otro (botones o deslizando), entra con un pequeño desplazamiento lateral.
@@ -139,6 +140,20 @@ JT.app = (function () {
     if (pending) return;
     pending = true;
     requestAnimationFrame(function () { pending = false; render(); });
+  }
+
+  /** Botón «Copia» de la barra: punto rojo si toca hacer copia (durante el viaje cada 2 días; antes y después, cada semana)
+      y, al mantener el dedo o pasar el ratón, cuándo fue la última. */
+  function backupDot() {
+    const b = document.querySelector('.tabbar__item--backup');
+    if (!b || !JT.services.lastExport) return;
+    const last = JT.services.lastExport(), ago = last ? Math.floor((Date.now() - last) / 86400000) : null;
+    const every = JT.store.today().phase === 'during' ? 2 : 7, due = ago === null || ago >= every;
+    const dot = b.querySelector('.tabbar__dot');
+    if (dot) dot.hidden = !due;
+    const when = ago === null ? 'Aún no has hecho ninguna' : ago === 0 ? 'Última: hoy' : ago === 1 ? 'Última: ayer' : 'Última: hace ' + ago + ' días';
+    b.title = 'Hacer copia de seguridad · ' + when;
+    b.setAttribute('aria-label', 'Hacer copia de seguridad. ' + when + (due ? '. Toca hacer una.' : ''));
   }
 
   function applyTheme() {

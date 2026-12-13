@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- data-build tiene que coincidir con VERSION en js/utils.js y con CACHE en sw.js.
      Si no coinciden, el navegador puede estar sirviendo una mezcla de versiones. -->
-<html lang="es" data-build="1.33.0">
+<html lang="es" data-build="1.34.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -46,6 +46,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg>
       <span>Gastos</span>
     </a>
+    <!-- Copia de seguridad en un toque (con punto rojo cuando toca hacerla) -->
+    <button type="button" class="tabbar__item tabbar__item--backup" data-act="exportJson" aria-label="Hacer copia de seguridad">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
+      <span>Copia</span>
+      <i class="tabbar__dot" hidden></i>
+    </button>
   </nav>
 
   <!-- Scripts clásicos (no módulos) para que funcione con doble clic en file://.
