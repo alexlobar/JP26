@@ -1410,6 +1410,8 @@
     const lastExp = SV.lastExport();
     html += fold('Datos', UI.card(UI.btn('Exportar copia de seguridad', { icon: 'download', variant: 'secondary', block: true, data: { act: 'exportJson' } }) +
       '<small class="muted">' + (lastExp ? 'Última copia: ' + new Date(lastExp).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Todavía no has hecho ninguna copia.') + ' En el móvil se abre Compartir: elige Drive (se guarda como .txt). En el ordenador se descarga un .json. Importar acepta los dos.</small>' +
+      UI.btn('Cerrar el viaje: cierre, copia final y archivo', { icon: 'flag', variant: 'secondary', block: true, data: { act: 'go', to: 'close' } }) +
+      (S.isArchived() ? '<small class="muted">🔒 El viaje está archivado: sólo lectura. Para cambiar algo, desarchívalo.</small>' + UI.btn('Desarchivar el viaje', { icon: 'edit', variant: 'secondary', block: true, data: { act: 'closeUnarchive' } }) : '') +
       UI.btn('Exportar gastos (CSV)', { icon: 'download', variant: 'secondary', block: true, data: { act: 'exportCsv' } }) +
       UI.btn('Importar copia (.json o .txt)', { icon: 'upload', variant: 'secondary', block: true, data: { act: 'importJson' } }) +
       '<small class="faint">Los datos sensibles cifrados de Documentos no se incluyen en la exportación. PC y móvil no se sincronizan: usa exportar e importar para pasar datos.</small><hr>' +
@@ -1573,7 +1575,7 @@
   A.setMoneyView = (el) => S.setSettings({ moneyView: el.dataset.value });
   A.clearSim = () => S.setSettings({ simulatedDate: '', simulatedTime: '' });
   A.setLead = (el) => S.setSettings({ notifyLeadMinutes: Number(el.dataset.value) });
-  A.clearManualRates = () => { S.setSettings({ manualRates: {} }); UI.toast('Se usa el tipo del BCE'); };
+  A.clearManualRates = () => { S.setSettings({ manualRates: {}, rateFixed: null }); UI.toast('Se usa el tipo del BCE'); };
   /** Usa tu tipo real (cambios y cajeros) como tipo manual del yen; «Quitar tipos manuales» vuelve al BCE. */
   A.useRealRate = function () {
     const r = C.realRate && C.realRate(), base = S.get().trip.mainCurrency;

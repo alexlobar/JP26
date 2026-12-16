@@ -1386,3 +1386,49 @@ button.chero__tile:active, .slist__row--tap:active, .pp__num:active { transform:
 .tabbar__item--backup:active { color: var(--accent); transform: scale(.94); }
 .tabbar__dot { position: absolute; top: 1px; left: calc(50% + 7px); width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); }
 .tabbar__dot[hidden] { display: none; }
+
+/* ── v1.35.0: cerrar el viaje, presupuesto frente a lo real, archivo y pack final ── */
+.arch-ribbon { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 0 0 10px; padding: 7px 12px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--t-slate) 16%, var(--surface)); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+body.is-archived .fab { display: none; }
+.closeintro p { margin: 0; line-height: 1.4; }
+.closesteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.closestep { display: flex; gap: 12px; padding: 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--t-blue); }
+.closestep.is-ok { border-left-color: var(--success, #2e9e5b); }
+.closestep.is-bad { border-left-color: var(--accent); }
+.closestep.is-skip { border-left-color: var(--border); opacity: .75; }
+.closestep__st { font-size: 20px; line-height: 1.2; flex: 0 0 auto; }
+.closestep__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.closestep__main > strong { font-size: 15.5px; line-height: 1.3; }
+.closestep__main small { line-height: 1.4; }
+.closestep__body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.closestep__body .row { gap: 8px; }
+.closed { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-left: 6px solid var(--success, #2e9e5b); background: color-mix(in srgb, var(--success, #2e9e5b) 8%, var(--surface)); }
+.closed__head { display: flex; align-items: center; gap: 12px; }
+.closed__head strong { font-size: 20px; font-weight: 900; }
+.closed__ok { font-size: 32px; line-height: 1; }
+.bud { gap: 10px; }
+.bud__h { margin: 14px 2px 6px; font-size: 13px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+.bud__top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; }
+.bud__top b { font-size: 20px; }
+.bud__row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.bud__row:last-child { border-bottom: 0; }
+.bud__row .rep__dot { margin-top: 6px; flex: 0 0 auto; }
+.bud__row .progress { margin-top: 6px; height: 6px; }
+button.bud__row { width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bud__v { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+.bud__res { margin: 0; font-weight: 800; font-size: 15px; }
+.bud__res.is-success, .bud .success { color: var(--success, #2e9e5b); }
+.bud__res.is-accent, .bud .accent { color: var(--accent); }
+.pack__cover .book__cover { padding-bottom: 8px; }
+.pack__sub { margin: 6px 0 0; font-size: 15px; font-weight: 700; color: var(--muted); }
+.pack__toc { list-style: none; margin: 18px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pack__toc li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.pack__toc li > span { font-size: 22px; line-height: 1.1; }
+.pack__toc small { display: block; color: var(--muted); }
+.pack__part { margin-top: 28px; padding-top: 18px; border-top: 2px dashed var(--border); }
+@media print {
+  .arch-ribbon { display: none !important; }
+  .pack__part { margin-top: 0; padding-top: 0; border-top: 0; break-before: page; page-break-before: always; }
+  .pack__toc li { border-color: #ccc; }
+  .closed, .closestep { background: #fff; }
+}

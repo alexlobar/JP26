@@ -769,6 +769,7 @@ JT.cards = (function () {
   /** Borra sin preguntar más y deja unos segundos «Deshacer»: vuelve todo exactamente como estaba. */
   function delUndo(col, id, msg) {
     const undo = JT.store.removeUndoable(col, id);
+    if (!undo) return; // viaje archivado: ya lo ha avisado
     JT.ui.toast(msg || 'Eliminado', { label: 'Deshacer', run: function () { JT.ui.toast(undo() ? '↩️ Recuperado' : 'No se ha podido recuperar'); } });
   }
 

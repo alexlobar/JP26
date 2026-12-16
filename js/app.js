@@ -18,7 +18,7 @@ JT.app = (function () {
     [/^sites$/, 'sites', 'sites'], [/^places$/, 'places', 'sites'], [/^place\/([\w-]+)$/, 'place', 'sites'],
     [/^food$/, 'food', 'sites'], [/^dishes$/, 'dishes', 'sites'], [/^stamps$/, 'stamps', 'sites'], [/^restaurant\/([\w-]+)$/, 'restaurant', 'sites'],
     // Sin pestaña «Más»: Planificar está en el Itinerario e Importar en Sitios y en el botón (+). #/more antiguo → Inicio.
-    [/^expenses$/, 'expenses', 'expenses'], [/^report$/, 'report', 'expenses'], [/^sheet\/([\w-]+)$/, 'personSheet', 'expenses'],[/^import$/, 'import', 'sites'], [/^emergency$/, 'emergency', 'home'],
+    [/^expenses$/, 'expenses', 'expenses'], [/^report$/, 'report', 'expenses'], [/^close$/, 'close', 'expenses'], [/^pack$/, 'pack', 'home'], [/^sheet\/([\w-]+)$/, 'personSheet', 'expenses'],[/^import$/, 'import', 'sites'], [/^emergency$/, 'emergency', 'home'],
     // Se abren desde Inicio («Tu viaje» y los iconos de arriba): la pestaña marcada es Inicio.
     [/^cities$/, 'cities', 'home'], [/^city\/([\w-]+)$/, 'city', 'home'], [/^reservations$/, 'reservations', 'home'], [/^reservation\/([\w-]+)$/, 'reservation', 'home'],
     [/^transport$/, 'transport', 'home'], [/^notes$/, 'notes', 'home'], [/^checklist$/, 'checklist', 'home'], [/^info$/, 'info', 'home'],
@@ -63,6 +63,9 @@ JT.app = (function () {
       res = { html: UI.header({ title: 'Algo ha fallado', back: true }) + UI.empty('⚠️', 'No se pudo mostrar esta pantalla', String(e && e.message)) };
     }
     main.innerHTML = res.html;
+    // Viaje archivado: una cinta arriba recuerda que es sólo lectura (y lleva a «Cerrar el viaje» para desarchivarlo).
+    if (JT.store.isArchived() && ['close', 'pack', 'book', 'report', 'personSheet'].indexOf(r.view) < 0)
+      main.insertAdjacentHTML('afterbegin', '<button type="button" class="arch-ribbon" data-act="go" data-to="close">' + JT.utils.icon('lock', 14) + '<span>Viaje archivado · sólo lectura</span></button>');
     document.body.dataset.view = r.view;
     document.querySelectorAll('.tabbar__item').forEach((t) => {
       const on = t.dataset.tab === r.tab;
@@ -70,6 +73,7 @@ JT.app = (function () {
       if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     });
     backupDot();
+    document.body.classList.toggle('is-archived', JT.store.isArchived());
     toneHeader(r.view);
     updateFab();
     // Al pasar de un día a otro (botones o deslizando), entra con un pequeño desplazamiento lateral.
@@ -148,7 +152,9 @@ JT.app = (function () {
     const b = document.querySelector('.tabbar__item--backup');
     if (!b || !JT.services.lastExport) return;
     const last = JT.services.lastExport(), ago = last ? Math.floor((Date.now() - last) / 86400000) : null;
-    const every = JT.store.today().phase === 'during' ? 2 : 7, due = ago === null || ago >= every;
+    // Archivado y con la copia final hecha: ya no cambia nada, no hace falta otra copia.
+    const arch = JT.store.get().settings.archived, finalDone = arch && last && last >= (arch.ts || 0) - 60000;
+    const every = JT.store.today().phase === 'during' ? 2 : 7, due = !finalDone && (ago === null || ago >= every);
     const dot = b.querySelector('.tabbar__dot');
     if (dot) dot.hidden = !due;
     const when = ago === null ? 'Aún no has hecho ninguna' : ago === 0 ? 'Última: hoy' : ago === 1 ? 'Última: ayer' : 'Última: hace ' + ago + ' días';
@@ -408,6 +414,15 @@ JT.app = (function () {
     // Red de seguridad: ningún formulario se envía «a la antigua» (recargaría la página y pondría los datos en la URL).
     // Cada formulario tiene su propio manejador, que sigue funcionando igual.
     document.addEventListener('submit', (ev) => ev.preventDefault(), true);
+    // Viaje archivado (sólo lectura): los formularios que cambian datos del viaje no se guardan (antes de que actúen).
+    // Siguen funcionando los de la app: simular fecha, nombre de la Suica, PIN, ficha de emergencia y viaje nuevo.
+    const FREE_FORMS = /^(fSim|fSuicaName|fPin|fSos|fNewTrip|fImport|fBackup)$/;
+    document.addEventListener('submit', function (ev) {
+      const f = ev.target;
+      if (!JT.store.isArchived() || !f || FREE_FORMS.test(f.id || '')) return;
+      ev.stopImmediatePropagation();
+      UI.toast('🔒 Viaje archivado: sólo lectura. Para cambiar algo, desarchívalo en «Cerrar el viaje».');
+    }, true);
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     window.addEventListener('hashchange', () => render());
     // Punto «sin conexión» junto al título: lo que ves es lo guardado en el móvil.

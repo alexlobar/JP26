@@ -155,6 +155,7 @@ JT.store = (function () {
   }
 
   function addCustomType(kind, label, emoji) {
+    if (locked()) return null;
     if (!CUSTOM_KINDS[kind] || !label) return null;
     const key = U.uid('c_');
     const ct = Object.assign({}, state.customTypes);
@@ -164,6 +165,7 @@ JT.store = (function () {
     return key;
   }
   function updateCustomType(kind, key, label, emoji) {
+    if (locked()) return;
     const ct = Object.assign({}, state.customTypes);
     if (!ct[kind] || !ct[kind][key]) return;
     ct[kind] = Object.assign({}, ct[kind], { [key]: [String(label).trim() || ct[kind][key][0], (emoji || '').trim() || ct[kind][key][1]] });
@@ -172,6 +174,7 @@ JT.store = (function () {
   }
   /** Lo que lo usaba pasa a «Otro» (no se pierde nada). */
   function removeCustomType(kind, key) {
+    if (locked()) return;
     const k = CUSTOM_KINDS[kind], ct = Object.assign({}, state.customTypes);
     if (!k || !ct[kind]) return;
     Object.values(state[k[1]]).forEach((x) => { if (x[k[2]] === key) x[k[2]] = 'other'; });
@@ -187,9 +190,19 @@ JT.store = (function () {
   function subscribe(fn) { listeners.push(fn); return function () { listeners = listeners.filter((f) => f !== fn); }; }
   function get() { return state; }
 
+  /** Viaje archivado (v1.35.0): sólo lectura. Se bloquea cambiar los datos del viaje (los ajustes de la app, la ficha
+      de emergencia, importar o empezar otro viaje siguen funcionando). Devuelve true si está bloqueado y lo avisa. */
+  function locked() {
+    if (!state || !state.settings || !state.settings.archived) return false;
+    if (JT.ui && JT.ui.toast) JT.ui.toast('🔒 Viaje archivado: sólo lectura. Para cambiar algo, desarchívalo en «Cerrar el viaje».');
+    return true;
+  }
+  const isArchived = () => !!(state && state.settings && state.settings.archived);
+
   /* ── CRUD genérico ────────────────────────────────────────── */
 
   function create(col, data) {
+    if (locked()) return null;
     const id = data.id || U.uid(col.slice(0, 2));
     const ts = Date.now();
     state[col][id] = Object.assign({}, data, { id: id, createdAt: ts, updatedAt: ts });
@@ -199,6 +212,7 @@ JT.store = (function () {
   }
 
   function update(col, id, patch) {
+    if (locked()) return;
     const cur = state[col][id];
     if (!cur) return;
     state[col][id] = Object.assign({}, cur, patch, { id: id, updatedAt: Date.now() });
@@ -207,6 +221,7 @@ JT.store = (function () {
   }
 
   function remove(col, id) {
+    if (locked()) return;
     const s = state;
     const unsetCity = (rec) => Object.values(rec).forEach((v) => { if (v.cityId === id) delete v.cityId; });
     const dropNotes = (scope) => Object.keys(s.notes).forEach((k) => { if (s.notes[k].scope === scope && s.notes[k].refId === id) delete s.notes[k]; });
@@ -259,6 +274,7 @@ JT.store = (function () {
   /** Borra y devuelve la función de «Deshacer». Si no ha cambiado nada más desde el borrado, todo vuelve exactamente
       como estaba (también lo tocado en cascada: enlaces, actividades, «quién pagó»…); si no, recupera lo borrado. */
   function removeUndoable(col, id) {
+    if (locked()) return null;
     const before = JSON.stringify(state), ent = state[col] && state[col][id] ? JSON.parse(JSON.stringify(state[col][id])) : null;
     remove(col, id);
     const at = rev;
@@ -275,12 +291,13 @@ JT.store = (function () {
 
   /* ── Viaje y ajustes ──────────────────────────────────────── */
 
-  function setTrip(patch) { state.trip = Object.assign({}, state.trip, patch); commit(); }
+  function setTrip(patch) { if (locked()) return; state.trip = Object.assign({}, state.trip, patch); commit(); }
   function setSettings(patch) { state.settings = Object.assign({}, state.settings, patch); commit(); }
   function setEmergency(data) { state.emergency = Object.assign({}, data); commit(); }
 
   /** Cambia las fechas y regenera los días. Falla si se perderían días con actividades. */
   function setTripDates(start, end) {
+    if (locked()) return { ok: false, error: 'El viaje está archivado (sólo lectura)' };
     if (!U.isISODate(start) || !U.isISODate(end)) return { ok: false, error: 'Fechas no válidas' };
     if (end < start) return { ok: false, error: 'La fecha de fin es anterior a la de inicio' };
     const dates = U.dateRange(start, end);
@@ -359,12 +376,14 @@ JT.store = (function () {
   }
 
   function addActivity(data) {
+    if (locked()) return null;
     const id = insertActivity(data);
     commit();
     return id;
   }
 
   function updateActivity(id, patch) {
+    if (locked()) return;
     if (!state.activities[id]) return;
     const r = placeActivity(id, patch);
     // Mover la actividad de una reserva/trayecto (de día u hora) mueve también la reserva/trayecto.
@@ -458,6 +477,7 @@ JT.store = (function () {
 
   /** Crea una reserva para una actividad que ya existe y las deja enlazadas (sin duplicar la actividad). */
   function addReservationFor(activityId, data) {
+    if (locked()) return null;
     const a = state.activities[activityId];
     if (!a) return null;
     const id = U.uid('re');
@@ -476,11 +496,13 @@ JT.store = (function () {
   }
 
   function toggleDone(id) {
+    if (locked()) return;
     const a = state.activities[id];
     if (a) updateActivity(id, { status: a.status === 'done' ? 'pending' : 'done' });
   }
 
   function duplicateActivity(id) {
+    if (locked()) return null;
     const a = state.activities[id];
     if (!a) return null;
     const copy = Object.assign({}, a, { title: a.title + ' (copia)', status: 'pending', order: a.order + 1 });
@@ -490,6 +512,7 @@ JT.store = (function () {
   }
 
   function shiftActivity(id, dir) {
+    if (locked()) return;
     const a = state.activities[id];
     if (!a) return;
     const list = dayActivities(a.dayId);
@@ -501,6 +524,7 @@ JT.store = (function () {
   }
 
   function sortDayByTime(dayId) {
+    if (locked()) return;
     const list = dayActivities(dayId).map((a, i) => ({ a: a, i: i }))
       .sort((x, y) => U.cmpTime(x.a.startTime, y.a.startTime) || x.i - y.i).map((x) => x.a);
     reindex(list);
@@ -519,7 +543,7 @@ JT.store = (function () {
     const meId = U.uid('p');
     const next = Object.assign(D.emptyCollections(), D.baseContent(ts), {
       trip: { id: U.uid('t'), name: input.name, emoji: '🇯🇵', startDate: input.startDate, endDate: input.endDate, mainCurrency: input.mainCurrency, totalBudget: input.totalBudget, timezoneOffsetMinutes: 540 },
-      settings: Object.assign({}, state.settings, { simulatedDate: '', simulatedTime: '' }),
+      settings: Object.assign({}, state.settings, { simulatedDate: '', simulatedTime: '', archived: null, tripClose: null, rateFixed: null, cashCount: null, bankCheck: null, manualRates: state.settings.rateFixed ? {} : state.settings.manualRates }),
       emergency: state.emergency, // la ficha de emergencia es tuya, no del viaje
       customTypes: state.customTypes, // tus tipos propios también
       days: days,
@@ -532,6 +556,7 @@ JT.store = (function () {
 
   /** Quita lo de ejemplo; conserva lo del usuario, los días, frases, info y checklists. */
   function removeSample() {
+    if (locked()) return;
     const keepBase = ['phrases', 'infoArticles', 'checklists', 'checklistItems', 'days'];
     COLLECTIONS.forEach(function (c) {
       if (keepBase.includes(c)) return;
@@ -676,7 +701,7 @@ JT.store = (function () {
   }
 
   return {
-    load, get, subscribe, create, update, remove, removeUndoable, setTrip, setSettings, setEmergency, setTripDates,
+    load, get, isArchived, guard: locked, subscribe, create, update, remove, removeUndoable, setTrip, setSettings, setEmergency, setTripDates,
     addActivity, updateActivity, toggleDone, duplicateActivity, shiftActivity, sortDayByTime, addReservationFor, linkedDayLabel,
     replaceAll, loadSample, startEmptyTrip, removeSample, exportJson, parseImport,
     addCustomType, updateCustomType, removeCustomType, customTypeUses, CUSTOM_KINDS,

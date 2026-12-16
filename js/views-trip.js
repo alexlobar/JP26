@@ -219,6 +219,8 @@
 
   function alerts(t) {
     const s = S.get(), out = [checkoutAlerts(t.now), returnCard(t), lockerCards(t.now, false)], n = t.now;
+    // El último día y al volver: cerrar el viaje (v1.35.0).
+    if (C.closeBanner) out.push(C.closeBanner());
     // Datos importantes sin completar (ciudades de los días, noches sin alojamiento, hoteles para el taxista).
     const imp = t.phase !== 'after' && JT.missing ? JT.missing.important() : 0;
     if (imp) out.push(UI.banner('neutral', 'list', 'Datos por completar', JT.missing.count() + ' cosas que harían que la app te ayude más: ciudades de los días, alojamientos, horas…', { data: { act: 'go', to: 'missing' } }));
@@ -532,6 +534,8 @@
     let html = '';
     if (n.simulated) html += UI.banner('warn', 'clock', 'Simulando ' + n.date + ' a las ' + n.time, 'Cámbialo o desactívalo en Ajustes → Modo viaje.', { data: { act: 'go', to: 'settings' } });
     html += checkoutAlerts(n);
+    // El último día: cerrar el viaje (v1.35.0), siempre arriba.
+    if (C.closeBanner) html += C.closeBanner();
     const blocks = {
       where: function () {
         const strip = C.cityStrip(n.date);
@@ -996,7 +1000,9 @@
     if (stamps.length) html += UI.section('Sellos · ' + stamps.length, '<div class="sum__chips">' + stamps.map((x) => '<span class="chip chip--static">🔖 ' + esc(x.name) + '</span>').join('') + '</div>');
     html += '<div class="stack-sm">' + UI.btn('Libro del viaje (imprimir o PDF)', { icon: 'book', block: true, data: { act: 'go', to: 'book' } }) +
       UI.btn('Informe de gastos (imprimir o PDF)', { icon: 'download', block: true, variant: 'secondary', data: { act: 'go', to: 'report' } }) +
-      UI.btn('Compartir el resumen', { icon: 'share', block: true, variant: 'secondary', data: { act: 'shareSummary' } }) + '</div>';
+      UI.btn('Compartir el resumen', { icon: 'share', block: true, variant: 'secondary', data: { act: 'shareSummary' } }) +
+      UI.btn('Pack final: todo en un PDF', { icon: 'book', block: true, variant: 'secondary', data: { act: 'go', to: 'pack' } }) +
+      UI.btn('Cerrar el viaje', { icon: 'flag', block: true, variant: 'secondary', data: { act: 'go', to: 'close' } }) + '</div>';
     return { html: html };
   };
 

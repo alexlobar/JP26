@@ -4,7 +4,7 @@
    Sube el número de CACHE al cambiar cualquier archivo; tiene
    que coincidir con VERSION en js/utils.js.
    ============================================================ */
-const CACHE = 'japon-travel-v1.34.0';
+const CACHE = 'japon-travel-v1.35.0';
 // Todas las apps de alexlobar.github.io comparten el almacén de cachés: sólo se tocan las nuestras.
 const PREFIX = 'japon-travel-';
 
@@ -25,6 +25,7 @@ const ASSETS = [
   './js/views-places.js',
   './js/views-money.js',
   './js/views-more.js',
+  './js/views-close.js',
   './js/app.js'
 ];
 
