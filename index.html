@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- data-build tiene que coincidir con VERSION en js/utils.js y con CACHE en sw.js.
      Si no coinciden, el navegador puede estar sirviendo una mezcla de versiones. -->
-<html lang="es" data-build="1.35.0">
+<html lang="es" data-build="1.36.0">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -56,6 +56,7 @@
 
   <!-- Scripts clásicos (no módulos) para que funcione con doble clic en file://.
        El orden importa: cada uno usa los anteriores. -->
+  <script src="js/almacen.js" data-app="Japón Travel"></script>
   <script src="js/utils.js"></script>
   <script src="js/data.js"></script>
   <script src="js/store.js"></script>

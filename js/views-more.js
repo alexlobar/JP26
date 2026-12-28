@@ -1423,6 +1423,7 @@
     html += fold('Esta instalación', UI.card(UI.btn('¿Listo para el viaje? Repasar', { icon: 'check', variant: 'secondary', block: true, data: { act: 'go', to: 'ready' } }) + (JT.uiState.installPrompt ? UI.btn('Instalar la app en este dispositivo', { icon: 'download', variant: 'secondary', block: true, data: { act: 'installApp' } }) : '') +
       '<div class="build"><span class="build__left"><span>Versión</span><small id="buildQuota"></small><small id="buildPersist" hidden></small></span><strong class="mono build__right" id="buildCache">—</strong></div>' +
       '<p class="small" id="buildHint" hidden></p>' +
+      UI.btn('Espacio de todas tus apps', { variant: 'secondary', block: true, data: { almacen: '1' } }) +
       (S.isWritable() ? '' : '<p class="small warn">El navegador está BLOQUEANDO el almacenamiento: no se guardan cambios.</p>') +
       '<small class="faint">Funciona sin conexión; la búsqueda de coordenadas y actualizar el tipo de cambio requieren Internet.</small>', { tone: 'muted', cls: 'stack-sm' }));
 
